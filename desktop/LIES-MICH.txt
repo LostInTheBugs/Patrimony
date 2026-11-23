@@ -31,10 +31,12 @@ INSTALLATIOUN (2 Minutten, ouni Installateur)
 
 ÉISCHT ALOGGEN
 --------------
-   Benotzernumm: admin
-   Passwuert: change-me
+   Beim éischte Start generéiert Patrimony en zoufällegt Admin-Passwuert
+   an weist et an der Konsole un. Notéiert et oder ännert et iwwer
+   d'Menü "Astellungen".
 
-   ⚠️ Ännert et direkt: Menü "Astellungen" nom Aloggen.
+   D'Passwuert gëtt an "data/admin_password.txt" gespäichert an
+   beim nächste Start automatesch benotzt.
 
 ÄR DONNÉEËN
 -----------

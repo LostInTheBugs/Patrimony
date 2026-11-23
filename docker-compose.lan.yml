@@ -10,8 +10,8 @@ services:
     environment:
       - PORT=${PORT:-8020}
       - "DISCLAIMER=${DISCLAIMER:-Projet perso fait pour le plaisir — pas un produit professionnel. Les chiffres affichés (estimations fiscales notamment) sont donnés de bonne foi mais peuvent contenir des erreurs : vérifiez auprès d'un professionnel avant toute décision. Aucune garantie, aucun conseil financier ni fiscal.}"
-      - ADMIN_USER=${ADMIN_USER:-admin}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-change-me}
+      - "ADMIN_USER=${ADMIN_USER}"
+      - "ADMIN_PASSWORD=${ADMIN_PASSWORD}"
       - COOKIE_SECURE=${COOKIE_SECURE:-0}
       - SEED_DEMO=${SEED_DEMO:-0}
     volumes:

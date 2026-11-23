@@ -105,7 +105,7 @@ class, multi-year history) is hosted for review:
 |---|---|---|
 | `PORT` | `8020` | HTTP port |
 | `ADMIN_USER` | `admin` | Login username (seeded on first boot) |
-| `ADMIN_PASSWORD` | `change-me` | Login password (seeded on first boot) |
+| `ADMIN_PASSWORD` | — (LAN) / `change-me` (démo) | Mot de passe admin (obligatoire sur LAN, requis au premier lancement) — le serveur refuse de démarrer avec `change-me` hors démo |
 | `COOKIE_SECURE` | `0` | Set to `1` behind HTTPS |
 | `SEED_DEMO` | `0` | `1` = insert demo assets (empty DB only) |
 | `DATA_DIR` | `./data` | SQLite data directory |
@@ -117,11 +117,7 @@ class, multi-year history) is hosted for review:
 | `LOGIN_MAX_FAILS_USER` | `10` | Login attempts allowed per account per window |
 | `LOGIN_WINDOW_SEC` | `900` | Anti-bruteforce sliding window (seconds) |
 
-> ⚠️ **Security**: always override `ADMIN_USER` / `ADMIN_PASSWORD`
-> (`.env` file, never commit it). The app holds sensitive financial data —
-> do not expose it to the public internet without strong credentials and
-> HTTPS. Protected members' vaults are encrypted at rest; the demo instance
-> runs fictional data only.
+> ⚠️ **Security** : sur LAN, `ADMIN_USER` et `ADMIN_PASSWORD` doivent être fournis via `.env` (jamais de valeur par défaut). Le serveur refuse de démarrer avec `change-me` sur une première installation. Sur la démo cloud (`docker-compose.yml`), `ADMIN_PASSWORD=change-me` est intentional — données fictives uniquement. Ne jamais exposer sur internet sans mots de passe forts et HTTPS. Les coffres des membres protégés sont chiffrés au repos ; l'instance démo ne contient que des données fictives.
 >
 > ⚠️ **Single process**: encrypted vaults (open DB + key) live in the
 > process memory, so run uvicorn with **one worker** (default — never
@@ -131,7 +127,7 @@ class, multi-year history) is hosted for review:
 
 ```bash
 uv venv && uv pip install -r requirements.txt
-SEED_DEMO=1 ADMIN_USER=admin ADMIN_PASSWORD=change-me \
+ADMIN_PASSWORD=mon_mot_de_passe SEED_DEMO=1 \
   uv run uvicorn src.app:app --port 8020
 # open http://localhost:8020
 ```

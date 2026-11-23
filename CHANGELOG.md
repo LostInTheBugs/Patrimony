@@ -93,7 +93,10 @@ with no server, no Docker, no cloud account — the app IS the server:
   windows-latest (smoke test: launcher starts, API responds), packs
   `Patrimony-Windows.zip` with end-user guides in French, English, German
   and Luxembourgish (LISEZ-MOI / README / LIESMICH / LIES-MICH).
-- First run: login `admin` / `change-me` (documented, to be changed in
+- First run: generates a random admin password, printed to console on first
+  launch (saved to `data/admin_password.txt`); on LAN deployments,
+  `ADMIN_PASSWORD` env var is required — the server refuses to start with
+  the demo default `change-me`.
   Settings). Verified locally on the frozen binary: fresh DB creation,
   login, UI served, data directory next to the executable.
 

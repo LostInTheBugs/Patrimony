@@ -30,10 +30,12 @@ INSTALLATION (2 Minuten, ohne Installer)
 
 ERSTE ANMELDUNG
 ---------------
-   Benutzername: admin
-   Passwort: change-me
+   Beim ersten Start generiert Patrimony ein zufälliges Admin-Passwort
+   und zeigt es in der Konsole an. Notieren Sie es oder ändern Sie es
+   über das Menü "Einstellungen".
 
-   ⚠️ Bitte sofort ändern: Menü "Einstellungen" nach der Anmeldung.
+   Das Passwort wird in "data/admin_password.txt" gespeichert und
+   beim nächsten Start automatisch verwendet.
 
 IHRE DATEN
 ----------

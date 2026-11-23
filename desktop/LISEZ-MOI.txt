@@ -29,10 +29,12 @@ INSTALLATION (2 minutes, sans installateur)
 
 PREMIÈRE CONNEXION
 ------------------
-   Identifiant : admin
-   Mot de passe : change-me
+   Au premier lancement, Patrimony génère un mot de passe admin
+   aléatoire et l'affiche dans la console. Notez-le ou changez-le
+   via le menu « Paramètres ».
 
-   ⚠️ Changez-le tout de suite : menu « Paramètres » une fois connecté.
+   Le mot de passe est sauvegardé dans « data/admin_password.txt »
+   pour les lancements suivants.
 
 VOS DONNÉES
 -----------

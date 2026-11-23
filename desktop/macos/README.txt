@@ -24,10 +24,12 @@ INSTALLATION (2 minutes, no installer)
 
 FIRST LOGIN
 -----------
-   Username: admin
-   Password: change-me
+   On first launch, Patrimony generates a random admin password and
+   prints it in the terminal/console. Save it or change it via the
+   "Settings" menu.
 
-   ⚠️ Change it right away: « Settings » menu once logged in.
+   The password is saved in "data/admin_password.txt" for subsequent
+   launches.
 
 YOUR DATA
 ---------

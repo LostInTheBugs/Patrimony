@@ -47,7 +47,7 @@ are issued as new releases on `main`.
 ## Operational notes for operators
 
 - Keep deployments on a private network (LAN or VPN) or behind HTTPS
-- Change the seeded admin password on first login
+- `ADMIN_PASSWORD` must be set before first use on LAN — the server refuses to start with the demo default
 - Run a single worker (open vaults live in process memory)
 - Backups: encrypted export (`/api/export/encrypted`) is the recommended
   format — the plain JSON export contains everything in clear text

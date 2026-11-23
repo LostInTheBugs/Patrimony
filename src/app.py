@@ -22,6 +22,7 @@ import random
 import re
 import secrets
 import sqlite3
+import sys
 import threading
 import time
 import urllib.parse
@@ -304,7 +305,28 @@ def init_db() -> None:
                 (first["username"],),
             )
         else:
-            pwd = os.environ.get("ADMIN_PASSWORD", "change-me")
+            pwd = os.environ.get("ADMIN_PASSWORD")
+            if pwd == "change-me":
+                print(
+                    "ERROR: ADMIN_PASSWORD must be set to a value other than 'change-me' "
+                    "before first use (ADMIN_PASSWORD=<your-password>). Refusing to start.",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            if pwd is None:
+                # Desktop mode : génération d'un mot de passe aléatoire affiché à l'utilisateur.
+                # Sauvegardé dans data/admin_password.txt pour les lancements suivants.
+                pwd = secrets.token_urlsafe(18)
+                pw_path = DATA_DIR / "admin_password.txt"
+                if not pw_path.exists():
+                    pw_path.write_text(pwd, encoding="utf-8")
+                    print(
+                        f"\nPatrimony — admin password (first launch):\n  {pwd}\n"
+                        "Save this or change it in Settings. It will not be asked again.\n",
+                        flush=True,
+                    )
+                else:
+                    pwd = pw_path.read_text(encoding="utf-8").strip()
             conn.execute(
                 "INSERT INTO users (username, password, display_name, role, mode) VALUES (?,?,?, 'admin', 'standard')",
                 (admin, _hash(pwd), admin),
