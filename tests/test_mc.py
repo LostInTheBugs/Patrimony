@@ -120,11 +120,17 @@ def test_mc_deterministe_et_monotone(admin_c):
 
 # ---------------------------------------------------------------- route
 
-def _fake_series(months=308, start=2001):
-    """Série mensuelle synthétique croissante (2001-01 → …)."""
+def _fake_series(months=308):
+    """Série mensuelle synthétique croissant SE TERMINANT AU MOIS COURANT
+    (comme les données réelles de Yahoo) : la route /api/fire/montecarlo
+    exige un dernier point dans les 3 derniers mois pour servir le cache
+    mc:<key> — une série figée ferait dépendre le test de la date
+    d'exécution (refetch au 2e appel une fois ~3 mois écoulés)."""
+    t = datetime.date.today()
+    end = t.year * 12 + t.month - 1  # index du mois courant (0-based)
     pts = []
     for n in range(months):
-        y, m = divmod(start * 12 + n, 12)
+        y, m = divmod(end - (months - 1) + n, 12)
         pts.append((f"{y:04d}-{m + 1:02d}-15", round(100.0 * (1.005 ** n), 4)))
     return {"price": pts[-1][1], "currency": "EUR", "points": pts}
 

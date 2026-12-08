@@ -176,7 +176,17 @@ def test_history_ids_filter():
     assert d["current"] == 8999.0  # les 3 livrets
 
 
-def test_resale_stored_net_stale():
+def test_resale_stored_net_stale(monkeypatch):
+    # Horloge figée au 2026-09-09 (date de référence des assertions, cf.
+    # test_resale_meta_unit) : /api/tco/overview calcule resale_meta et
+    # item_costs avec le date.today() réel — sans gel, les comptes de mois
+    # attendus dépendraient de la date d'exécution du test.
+    class _FrozenDate(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 9, 9)
+
+    monkeypatch.setattr(estate, "date", _FrozenDate)
     c = TestClient(app.app)
     _mk_member(c, "cr_resale")
     iid = _mk_item(c, label="Tesla", resale_value=28000,

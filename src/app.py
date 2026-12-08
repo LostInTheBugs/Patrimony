@@ -14,6 +14,16 @@ Multi-user "family mode" (v2026.09.005+):
   'protected' spaces is Phase 2 (E2E WebCrypto blobs) — Phase 1 enforces the
   rules at application level.
 """
+import sys
+
+if sys.version_info < (3, 11):
+    raise SystemExit(
+        "Patrimony requiert Python 3.11+ (trouvé : "
+        f"{sys.version_info[0]}.{sys.version_info[1]}."
+        f"{sys.version_info[2]}) — le coffre chiffré utilise "
+        "sqlite3.Connection.serialize(), absent avant Python 3.11."
+    )
+
 import calendar
 import hashlib
 import json
