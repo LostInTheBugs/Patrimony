@@ -42,3 +42,14 @@ def test_pwa_head_links():
     assert 'rel="manifest"' in html
     assert "serviceWorker.register('/sw.js')" in html
     assert "apple-touch-icon" in html
+
+
+def test_pwa_content_types():
+    """Les 2 routes PWA répondent 200 avec le bon content-type (étape 1 refactor)."""
+    client = TestClient(app.app)
+    r = client.get("/manifest.webmanifest")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/json")
+    r2 = client.get("/sw.js")
+    assert r2.status_code == 200
+    assert r2.headers["content-type"].startswith("text/javascript")
