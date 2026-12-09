@@ -44,6 +44,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from src.routes.fx import router as fx_router
 from src.routes.pwa import router as pwa_router
 from src.static import NoCacheStatic
 from pydantic import BaseModel
@@ -1792,46 +1793,6 @@ async def add_valuation(aid: int, body: ValIn, request: Request):
     _audit(u["username"], "Saisie de valorisation", f"#{aid} le {d}")
     return {"ok": True}
 
-
-@app.post("/api/fx/refresh")
-async def fx_refresh(request: Request):
-    """Met à jour les taux de change (BCE). Appel réseau dans le threadpool
-    (fetch sans connexion — les écritures restent dans le handler)."""
-    u = _need(request)
-    try:
-        rates = await run_in_threadpool(fx.fetch_daily, YAHOO_UA)
-    except Exception:
-        rates = []
-    if not rates:
-        return JSONResponse({"detail": "BCE injoignable — réessayez plus tard"}, status_code=502)
-    conn = db()
-    try:
-        n, day = fx.store_daily(conn, rates)
-    finally:
-        conn.close()
-    if n == 0:
-        return JSONResponse({"detail": "BCE injoignable — réessayez plus tard"}, status_code=502)
-    _audit(u["username"], "Mise à jour des taux", f"{n} devises")
-    return {"updated": n, "asof": day}
-@app.post("/api/fx/history")
-async def fx_history_backfill(request: Request):
-    """Backfill idempotent des fins de mois BCE (conversions historiques
-    exactes au lieu du repli 'taux le plus ancien'). ~8 Mo téléchargés une
-    fois ; INSERT OR REPLACE, aucune donnée existante touchée."""
-    u = _need(request)
-    try:
-        rates = await run_in_threadpool(fx.fetch_hist, YAHOO_UA)
-    except Exception:
-        rates = []
-    if not rates:
-        return JSONResponse({"detail": "BCE injoignable — réessayez plus tard"}, status_code=502)
-    conn = db()
-    try:
-        months = fx.store_hist(conn, rates)
-    finally:
-        conn.close()
-    _audit(u["username"], "Taux historiques", f"backfill {months} mois")
-    return {"months": months, "currencies": FX_SUPPORTED[1:]}
 
 
 # ---------------------------------------------------------------- synthèse
@@ -4651,6 +4612,7 @@ async def cw_history(request: Request, wallet_id: int = 0,
 
 
 
+app.include_router(fx_router)
 app.include_router(pwa_router)
 
 app.mount("/", NoCacheStatic(directory=PUBLIC_DIR, html=True), name="public")
