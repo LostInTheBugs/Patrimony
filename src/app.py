@@ -63,577 +63,30 @@ from src import estate
 from src import loans
 from src import sim
 
-FX_SUPPORTED = fx.SUPPORTED  # liste canonique des devises (module src/fx.py)
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-PUBLIC_DIR = BASE_DIR / "public"
-DATA_DIR = Path(os.environ.get("DATA_DIR", BASE_DIR / "data"))
-DB_PATH = DATA_DIR / "app.db"
-PORT = int(os.environ.get("PORT", "8020"))
-COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "0") == "1"
-SEED_DEMO = os.environ.get("SEED_DEMO", "0") == "1"
-VERSION = (BASE_DIR / "VERSION").read_text().strip() if (BASE_DIR / "VERSION").exists() else "0.0.0"
-COOKIE = "pat_session"
-TTL_DAYS = 30
-# Anti-force-brute du login : MAX échecs par (IP, compte) et par compte, fenêtre glissante
-LOGIN_MAX_FAILS = int(os.environ.get("LOGIN_MAX_FAILS", "5"))
-LOGIN_WINDOW_SEC = int(os.environ.get("LOGIN_WINDOW_SEC", "900"))
-LOGIN_MAX_FAILS_USER = int(os.environ.get("LOGIN_MAX_FAILS_USER", "10"))
-MIN_PASSWORD_LEN = 12
-USERNAME_RE = re.compile(r"^[A-Za-z0-9._-]{3,32}$")
-
-# ---------------------------------------------------------------- classes d'actifs
-CLASSES = [
-    {"key": "comptes",      "label": "Comptes courants",       "emoji": "🏦", "color": "#4f8cff"},
-    {"key": "epargne",      "label": "Livrets & épargne",       "emoji": "💰", "color": "#3fb950"},
-    {"key": "bourse",       "label": "Bourse & assurances-vie", "emoji": "📈", "color": "#39c5cf"},
-    {"key": "immobilier",   "label": "Immobilier",              "emoji": "🏠", "color": "#f0883e"},
-    {"key": "crowdfunding", "label": "Crowdfunding",            "emoji": "🧱", "color": "#e3628c"},
-    {"key": "crypto",       "label": "Cryptomonnaies",          "emoji": "₿",  "color": "#f85149"},
-    {"key": "metaux",       "label": "Métaux précieux",         "emoji": "🥇", "color": "#e6c26a"},
-    {"key": "divers",       "label": "Divers",                  "emoji": "📦", "color": "#8b949e"},
-]
-CLASS_KEYS = [c["key"] for c in CLASSES]
-CLASS_META = {c["key"]: c for c in CLASSES}
-
-# ---------------------------------------------------------------- cours & indices
-CRYPTO_COINGECKO = {
-    "BTC": "bitcoin", "ETH": "ethereum", "SOL": "solana", "XRP": "ripple",
-    "ADA": "cardano", "DOGE": "dogecoin", "DOT": "polkadot", "AVAX": "avalanche-2",
-    "LINK": "chainlink", "LTC": "litecoin", "BNB": "binancecoin", "USDT": "tether",
-    "USDC": "usd-coin", "TRX": "tron", "XMR": "monero", "MATIC": "matic-network",
-    "NEAR": "near", "ATOM": "cosmos", "UNI": "uniswap", "APT": "aptos", "ARB": "arbitrum",
-    "OP": "optimism", "INJ": "injective", "TIA": "celestia", "SEI": "sei-network",
-}
-CRYPTO_AUTO_CLASSES = {"crypto"}
-YAHOO_UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Patrimony/0.1"}
+from src.config import ALL_SETTING_DEFAULTS, BASE_DIR, CLASSES, CLASS_KEYS, CLASS_META, COOKIE, COOKIE_SECURE, CRYPTO_AUTO_CLASSES, CRYPTO_COINGECKO, CSP, DATA_DIR, DB_PATH, FIRE_SETTING_DEFAULTS, FIRE_SETTING_RANGES, FX_META, FX_SUPPORTED, KIND_LABELS, KIND_SIGN, LOGIN_MAX_FAILS, LOGIN_MAX_FAILS_USER, LOGIN_WINDOW_SEC, MIN_PASSWORD_LEN, PORT, PUBLIC_DIR, SEED_DEMO, TAX_SETTING_DEFAULTS, TAX_SETTING_KEYS, TTL_DAYS, USERNAME_RE, VERSION, YAHOO_UA
+from src.errors import ScopeError, TokenScopeDenied, VaultLocked
+from src.db import _CTX, _admin_username, _seed_demo, db, db_main, init_db
+from src.security import DUMMY_STORED, PBKDF2_ITERATIONS, PBKDF2_LEGACY_ITERATIONS, _AUDIT_AUTH_EVENTS, _LOGIN_FAILS, _LOGIN_GUARD, _audit, _audit_mode, _audit_mode_cache, _guard_owned_account, _hash, _login_ban_response, _login_clear, _login_ratelimited, _login_record_fail, _me, _member_target, _mk_session, _need, _need_main, _needs_rehash, _owner_clause, _parse_stored, _verify, _visible_owners
+from src.models import AccountIn, CfImportIn, CfPlatformIn, CfProjectIn, CfSyncBodyIn, DividendIn, EncIn, FamilyIn, FamilyPwdIn, LoanIn, LocContractIn, LocPaymentIn, LoginIn, PositionIn, PwdIn, RecoveryArmIn, RecoveryIn, RecoveryStartIn, RuleIn, SettingsIn, TcoImputeIn, TcoItemIn, TokenIn, TxCsvIn, TxIn, ValIn, VaultInitIn, VaultOpenIn
+from src.services.quotes import _coingecko_price, _http_json, _yahoo_chart, fetch_quote
 
 
-def _http_json(url: str, timeout: int = 12) -> dict:
-    req = urllib.request.Request(url, headers=YAHOO_UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
 
-
-def _yahoo_chart(symbol: str, rng: str = "1d", interval: str = "1d") -> dict | None:
-    """Dernier cours (range=1d) ou série mensuelle (interval=1mo) via Yahoo chart API."""
-    try:
-        url = (
-            f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}"
-            f"?range={rng}&interval={interval}"
-        )
-        d = _http_json(url)
-        res = d.get("chart", {}).get("result") or []
-        if not res:
-            return None
-        r0 = res[0]
-        ts = r0.get("timestamp") or []
-        q = r0.get("indicators", {}).get("quote") or [{}]
-        closes = q[0].get("close") or []
-        adj = (r0.get("indicators", {}).get("adjclose") or [{}])[0].get("adjclose")
-        cur = (r0.get("meta") or {}).get("currency", "")
-        points = []
-        for i, t in enumerate(ts):
-            v = (adj[i] if adj and i < len(adj) and adj[i] is not None else closes[i])
-            if v is not None:
-                points.append((datetime.fromtimestamp(t, tz=timezone.utc).date().isoformat(), round(float(v), 4)))
-        if not points:
-            return None
-        return {"price": points[-1][1], "currency": cur, "points": points}
-    except Exception:
-        return None
-
-
-def _coingecko_price(symbol: str) -> dict | None:
-    cid = CRYPTO_COINGECKO.get(symbol.upper())
-    if not cid:
-        return None
-    try:
-        d = _http_json(f"https://api.coingecko.com/api/v3/simple/price?ids={cid}&vs_currencies=eur")
-        p = (d.get(cid) or {}).get("eur")
-        if p is None:
-            return None
-        return {"price": round(float(p), 4), "currency": "EUR"}
-    except Exception:
-        return None
-
-
-def fetch_quote(symbol: str, asset_class: str) -> dict | None:
-    sym = (symbol or "").strip()
-    if not sym:
-        return None
-    if asset_class in CRYPTO_AUTO_CLASSES:
-        q = _coingecko_price(sym)
-        if q:
-            return q
-        return _yahoo_chart(sym + "-EUR", "1d", "1d")
-    return _yahoo_chart(sym, "1d", "1d")
 
 
 # ---------------------------------------------------------------- db
-_CTX: ContextVar = ContextVar("pat_vault_ctx", default=None)
 # État des coffres ouverts (mono-process) : vit dans src/vault.py —
 # alias ci-dessous pour les routes et les tests white-box (même objet).
 _VAULTS = vault.VAULTS
 _VAULT_GUARD = vault.GUARD
-_LOGIN_GUARD = threading.Lock()
-_LOGIN_FAILS: dict[str, list[float]] = {}  # "ip|user" ou "u|user" -> échecs (monotonic)
 
 
 
 
 
-def db() -> sqlite3.Connection:
-    """Connexion ROUTÉE : si la requête HTTP en cours concerne un compte
-    protégé dont le coffre est ouvert, renvoie la base mémoire du coffre ;
-    sinon la base principale."""
-    ctx = _CTX.get()
-    v = ctx.get("vault") if ctx else None
-    if v is not None:
-        return v["conn"]
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
-
-
-def db_main() -> sqlite3.Connection:
-    """Connexion à la base principale (auth, admin, coffres) — jamais routée."""
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
-
-
-def _admin_username() -> str:
-    return os.environ.get("ADMIN_USER", "admin").strip() or "admin"
-
-
-
-
-def init_db() -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    conn = db_main()
-    # v2026.09.041 — WAL (write-ahead logging), persistant dans le fichier :
-    # robustesse crash (pas de .db tronqué) + lectures non bloquées pendant
-    # une écriture ; busy_timeout : contention = attente au lieu d'erreur.
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA busy_timeout=5000")
-    conn.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS users (
-            username TEXT PRIMARY KEY,
-            password TEXT NOT NULL,
-            display_name TEXT DEFAULT '',
-            role TEXT DEFAULT 'member',
-            mode TEXT DEFAULT 'standard',
-            must_change INTEGER DEFAULT 0,
-            created_at TEXT DEFAULT (datetime('now'))
-        );
-        CREATE TABLE IF NOT EXISTS sessions (
-            token TEXT PRIMARY KEY,
-            username TEXT NOT NULL,
-            expires_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS api_tokens (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL,
-            name TEXT NOT NULL,
-            token_hash TEXT NOT NULL,
-            scope TEXT DEFAULT 'full',
-            created_at TEXT DEFAULT (datetime('now')),
-            expires_at TEXT,
-            last_used_at TEXT
-        );
-        CREATE TABLE IF NOT EXISTS audit_log (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            ts TEXT NOT NULL DEFAULT (datetime('now')),
-            username TEXT NOT NULL,
-            action TEXT NOT NULL,
-            detail TEXT DEFAULT ''
-        );
-        CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts);
-        CREATE TABLE IF NOT EXISTS vaults (
-            username TEXT PRIMARY KEY REFERENCES users(username) ON DELETE CASCADE,
-            salt TEXT NOT NULL,
-            wrapped TEXT NOT NULL,
-            blob TEXT DEFAULT '',
-            canary TEXT DEFAULT '',
-            r_salt TEXT DEFAULT '',
-            r_auth_salt TEXT DEFAULT '',
-            r_wrapped TEXT DEFAULT '',
-            r_auth TEXT DEFAULT '',
-            updated_at TEXT DEFAULT (datetime('now'))
-        );
-        """
-    )
-    schema_data(conn)
-    # migrations idempotentes (bases antérieures à v2026.09.010)
-    for col, ddl in (
-        ("display_name", "ALTER TABLE users ADD COLUMN display_name TEXT DEFAULT ''"),
-        ("role", "ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'member'"),
-        ("mode", "ALTER TABLE users ADD COLUMN mode TEXT DEFAULT 'standard'"),
-        ("must_change", "ALTER TABLE users ADD COLUMN must_change INTEGER DEFAULT 0"),
-        ("created_at", "ALTER TABLE users ADD COLUMN created_at TEXT DEFAULT ''"),
-    ):
-        try:
-            conn.execute(ddl)
-        except sqlite3.OperationalError:
-            pass  # colonne déjà présente
-    try:
-        conn.execute("ALTER TABLE vaults ADD COLUMN canary TEXT DEFAULT ''")
-    except sqlite3.OperationalError:
-        pass  # colonne déjà présente (v2026.09.011)
-    for col, ddl in (
-        ("r_salt", "ALTER TABLE vaults ADD COLUMN r_salt TEXT DEFAULT ''"),
-        ("r_auth_salt", "ALTER TABLE vaults ADD COLUMN r_auth_salt TEXT DEFAULT ''"),
-        ("r_wrapped", "ALTER TABLE vaults ADD COLUMN r_wrapped TEXT DEFAULT ''"),
-        ("r_auth", "ALTER TABLE vaults ADD COLUMN r_auth TEXT DEFAULT ''"),
-    ):
-        try:
-            conn.execute(ddl)
-        except sqlite3.OperationalError:
-            pass  # colonne déjà présente (v2026.09.030 — clé de récupération)
-    try:
-        conn.execute("ALTER TABLE api_tokens ADD COLUMN scope TEXT DEFAULT 'full'")
-    except sqlite3.OperationalError:
-        pass  # colonne déjà présente (v2026.09.024)
-    admin = _admin_username()
-    # migration mono-utilisateur → famille : l'utilisateur existant devient l'admin
-    conn.execute(
-        "UPDATE users SET role='admin', mode='standard', display_name=COALESCE(NULLIF(display_name,''), username)"
-        " WHERE username=? AND role='member'",
-        (admin,),
-    )
-    n = conn.execute("SELECT COUNT(*) c FROM users WHERE role='admin'").fetchone()["c"]
-    if n == 0:
-        # aucun admin : promouvoir le 1er utilisateur existant, sinon en créer un
-        first = conn.execute("SELECT username FROM users ORDER BY created_at LIMIT 1").fetchone()
-        if first:
-            conn.execute(
-                "UPDATE users SET role='admin', mode='standard', display_name=username WHERE username=?",
-                (first["username"],),
-            )
-        else:
-            pwd = os.environ.get("ADMIN_PASSWORD")
-            if pwd == "change-me":
-                print(
-                    "ERROR: ADMIN_PASSWORD must be set to a value other than 'change-me' "
-                    "before first use (ADMIN_PASSWORD=<your-password>). Refusing to start.",
-                    file=sys.stderr,
-                )
-                sys.exit(1)
-            if pwd is None:
-                # Desktop mode : génération d'un mot de passe aléatoire affiché à l'utilisateur.
-                # Sauvegardé dans data/admin_password.txt pour les lancements suivants.
-                pwd = secrets.token_urlsafe(18)
-                pw_path = DATA_DIR / "admin_password.txt"
-                if not pw_path.exists():
-                    pw_path.write_text(pwd, encoding="utf-8")
-                    print(
-                        f"\nPatrimony — admin password (first launch):\n  {pwd}\n"
-                        "Save this or change it in Settings. It will not be asked again.\n",
-                        flush=True,
-                    )
-                else:
-                    pwd = pw_path.read_text(encoding="utf-8").strip()
-            conn.execute(
-                "INSERT INTO users (username, password, display_name, role, mode) VALUES (?,?,?, 'admin', 'standard')",
-                (admin, _hash(pwd), admin),
-            )
-    # backfill owner des comptes orphelins (mono-utilisateur d'origine)
-    conn.execute("UPDATE accounts SET owner=? WHERE owner=''", (admin,))
-    # backfill created_at des users migrés
-    conn.execute("UPDATE users SET created_at=datetime('now') WHERE created_at=''")
-    # v2026.09.010 : un compte protégé sans coffre doit changer son mot de passe
-    # initial (choisi par l'admin) avant toute utilisation — l'admin ne doit
-    # jamais pouvoir déchiffrer le coffre.
-    conn.execute(
-        "UPDATE users SET must_change=1 WHERE mode='protected' AND must_change=0"
-        " AND NOT EXISTS (SELECT 1 FROM vaults v WHERE v.username=users.username)"
-    )
-    # purge des données claires orphelines (comptes protégés déjà dotés d'un
-    # coffre — reliquat d'une migration interrompue entre la copie et l'effacement)
-    conn.execute(
-        "DELETE FROM cf_operations WHERE owner IN"
-        " (SELECT v.username FROM vaults v JOIN users u ON u.username=v.username WHERE u.mode='protected')"
-    )
-    conn.execute(
-        "DELETE FROM cf_projects WHERE owner IN"
-        " (SELECT v.username FROM vaults v JOIN users u ON u.username=v.username WHERE u.mode='protected')"
-    )
-    conn.execute(
-        "DELETE FROM cf_platforms WHERE owner IN"
-        " (SELECT v.username FROM vaults v JOIN users u ON u.username=v.username WHERE u.mode='protected')"
-    )
-    # module Crypto (v2026.09.050) : même purge pour les clairs orphelins
-    conn.execute(
-        "DELETE FROM cw_scans WHERE owner IN"
-        " (SELECT v.username FROM vaults v JOIN users u ON u.username=v.username WHERE u.mode='protected')"
-    )
-    conn.execute(
-        "DELETE FROM cw_history WHERE owner IN"
-        " (SELECT v.username FROM vaults v JOIN users u ON u.username=v.username WHERE u.mode='protected')"
-    )
-    conn.execute(
-        "DELETE FROM cw_transfers WHERE owner IN"
-        " (SELECT v.username FROM vaults v JOIN users u ON u.username=v.username WHERE u.mode='protected')"
-    )
-    conn.execute(
-        "DELETE FROM cw_wallets WHERE owner IN"
-        " (SELECT v.username FROM vaults v JOIN users u ON u.username=v.username WHERE u.mode='protected')"
-    )
-    conn.execute(
-        "DELETE FROM accounts WHERE owner IN"
-        " (SELECT v.username FROM vaults v JOIN users u ON u.username=v.username WHERE u.mode='protected')"
-    )
-    # module Crédits (v2026.09.056) : même purge pour les clairs orphelins
-    conn.execute(
-        "DELETE FROM loans WHERE owner IN"
-        " (SELECT v.username FROM vaults v JOIN users u ON u.username=v.username WHERE u.mode='protected')"
-    )
-    # module Locations & TCO (v2026.09.058) : même purge (imputations → txs,
-    # fiches → comptes/crédits, encaissements → contrats/txs, contrats → biens)
-    for tbl in ("tco_imputations", "tco_items", "loc_payments", "loc_contracts"):
-        conn.execute(
-            f"DELETE FROM {tbl} WHERE owner IN"
-            " (SELECT v.username FROM vaults v JOIN users u ON u.username=v.username"
-            " WHERE u.mode='protected')"
-        )
-    # journal d'audit : rétention 90 jours (purge au boot)
-    conn.execute("DELETE FROM audit_log WHERE ts < datetime('now', '-90 days')")
-    # v2026.09.025 : un compte bourse auto « 1 symbole » (modèle historique)
-    # devient un portefeuille à 1 ligne — rien n'est perdu, l'actif reste le
-    # conteneur. Idempotent : jamais de doublon si des lignes existent déjà.
-    # (gardé pour les bases très anciennes sans valuation_mode)
-    acc_cols = {r["name"] for r in conn.execute("PRAGMA table_info(accounts)")}
-    if {"valuation_mode", "symbol", "quantity"} <= acc_cols:
-        conn.execute(
-            "INSERT INTO positions (account_id, symbol, label, quantity, active)"
-            " SELECT id, symbol, name, quantity, 1 FROM accounts"
-            " WHERE asset_class='bourse' AND valuation_mode='auto' AND symbol<>''"
-            " AND NOT EXISTS (SELECT 1 FROM positions p WHERE p.account_id=accounts.id)"
-        )
-    # module Crédits (v2026.09.056) : les crédits liés legacy (accounts.loan_*,
-    # immo v033) migrent vers la table loans puis sont neutralisés (idempotent)
-    _ = loans.migrate_legacy(conn)
-    conn.commit()
-    conn.close()
-    if SEED_DEMO:
-        _seed_demo()
-
-
-# PBKDF2 : le nombre d'itérations est stocké DANS le hash (pbkdf2$<it>$<salt>$<dk>)
-# pour rester évolutive sans casser les comptes existants.
-PBKDF2_ITERATIONS = 600_000
-PBKDF2_LEGACY_ITERATIONS = 120_000  # ancien format v1 : pbkdf2$<salt>$<dk> (itérations implicites)
-
-
-def _hash(pwd: str, salt: bytes | None = None) -> str:
-    salt = salt or secrets.token_bytes(16)
-    dk = hashlib.pbkdf2_hmac("sha256", pwd.encode(), salt, PBKDF2_ITERATIONS)
-    return f"pbkdf2${PBKDF2_ITERATIONS}${salt.hex()}${dk.hex()}"
-
-
-def _parse_stored(stored: str) -> tuple[int, bytes, bytes] | None:
-    """(itérations, salt, dk) ou None si format invalide/inconnu."""
-    try:
-        parts = stored.split("$")
-        if len(parts) == 4 and parts[0] == "pbkdf2":
-            return int(parts[1]), bytes.fromhex(parts[2]), bytes.fromhex(parts[3])
-        if len(parts) == 3 and parts[0] == "pbkdf2":  # ancien format (120 000)
-            return PBKDF2_LEGACY_ITERATIONS, bytes.fromhex(parts[1]), bytes.fromhex(parts[2])
-    except Exception:
-        return None
-    return None
-
-
-def _verify(pwd: str, stored: str) -> bool:
-    parsed = _parse_stored(stored)
-    if parsed is None:
-        return False
-    iters, salt, dk = parsed
-    calc = hashlib.pbkdf2_hmac("sha256", pwd.encode(), salt, iters)
-    return secrets.compare_digest(calc, dk)
-
-
-def _needs_rehash(stored: str) -> bool:
-    parsed = _parse_stored(stored)
-    return parsed is not None and parsed[0] < PBKDF2_ITERATIONS
-
-
-# Hash factice pour égaliser le temps de réponse du login quand l'utilisateur
-# n'existe pas (sinon : énumération de comptes par timing).
-DUMMY_STORED = _hash("patrimony-dummy-password-2026")
 
 
 # ---------------------------------------------------------------- demo
-def _seed_demo() -> None:
-    """Jeu de données de DÉMO (jamais sur la prod réelle) : un actif par classe,
-    valorisations mensuelles 2021-2026 reconstruites en interpolation + bruit."""
-    conn = db()
-    if conn.execute("SELECT COUNT(*) c FROM accounts").fetchone()["c"] > 0:
-        conn.close()
-        return
-    owner = _admin_username()
-    rnd = random.Random(20260904)
-    demos = [
-        ("Compte courant",          "comptes",      "Crédit Mutuel",  "2023-09", 8500,  1200, 4100, 0.02),
-        ("Livret A",                "epargne",      "Crédit Mutuel",  "2023-01", 15000, 10000, 15800, 0.002),
-        ("PEA (ETF MSCI World)",    "bourse",       "Boursorama",     "2022-06", 20000, 15000, 26500, 0.03),
-        ("CTO (Boursorama)",        "bourse",       "Boursorama",     "2021-01", 12000, 9000, 15800, 0.04),
-        ("AV (Linxea Avenir)",      "epargne",      "Linxea",         "2018-06", 25000, 18000, 30500, 0.002),
-        ("Appartement locatif",     "immobilier",   "—",              "2021-03", 145000, 150000, 172000, 0.001),
-        # (la classe crowdfunding est alimentée par le module → cf. seed_demo)
-        ("Bitcoin + Ethereum",      "crypto",       "Binance",        "2021-01", 3000,  3000, 6400, 0.05),
-        ("Pièces d'or (Napoléon)",  "metaux",       "Comptoir",       "2020-05", 5000,  5000, 8200, 0.01),
-        ("Montre & objets",         "divers",       "—",              "2023-06", 800,   800, 950, 0.004),
-    ]
-    today = date.today()
-    for name, cls, inst, open_ym, cost, v0, v1, noise in demos:
-        cur = conn.execute(
-            "INSERT INTO accounts (owner, name, asset_class, institution, cost_basis, open_date, valuation_mode)"
-            " VALUES (?,?,?,?,?,?, 'manual')",
-            (owner, name, cls, inst, cost, open_ym + "-01"),
-        )
-        aid = cur.lastrowid
-        if name == "Appartement locatif":
-            # crédit du bien (démo v2026.09.056) : le passif vit dans le module
-            # Crédits (table loans liée au compte) — équité = valeur − restant
-            conn.execute(
-                "INSERT INTO loans (owner, name, loan_type, lender, currency,"
-                " principal_initial, principal_remaining, rate_annual,"
-                " monthly_payment, start_date, account_id)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                (owner, "Prêt Appartement locatif", "immo", "", "EUR",
-                 92000, 92000, 2.8, 520, open_ym + "-01", aid),
-            )
-            # estimation indicative (v2026.09.060) : 65 m² × 2 800 €/m²
-            conn.execute(
-                "UPDATE accounts SET area_m2=?, price_m2=? WHERE id=?",
-                (65, 2800, aid),
-            )
-        oy, om = int(open_ym[:4]), int(open_ym[5:7])
-        start = date(oy, om, 1)
-        months = (today.year - start.year) * 12 + (today.month - start.month) + 1
-        for k in range(months):
-            y = start.year + (start.month - 1 + k) // 12
-            mo = (start.month - 1 + k) % 12 + 1
-            d = date(y, mo, 1)
-            if d > today:
-                break
-            t = k / max(1, months - 1)
-            val = v0 + (v1 - v0) * t
-            val *= 1 + rnd.uniform(-noise, noise)
-            conn.execute(
-                "INSERT INTO valuations (account_id, val_date, value, source) VALUES (?,?,?, 'demo')",
-                (aid, d.isoformat(), round(val, 2)),
-            )
-    # v2026.09.054 : wrappers fiscaux (PEA/CTO/AV) + lignes titres démo
-    for nm, wr in (("PEA (ETF MSCI World)", "pea"), ("CTO (Boursorama)", "cto"),
-                   ("AV (Linxea Avenir)", "av")):
-        conn.execute("UPDATE accounts SET wrapper=? WHERE name=? AND owner=?",
-                     (wr, nm, owner))
-    cto = conn.execute(
-        "SELECT id FROM accounts WHERE name='CTO (Boursorama)' AND owner=?",
-        (owner,)).fetchone()
-    if cto:
-        ts = datetime.now(timezone.utc).isoformat()
-        pa = conn.execute(
-            "INSERT INTO positions (account_id, symbol, label, quantity, pru)"
-            " VALUES (?,?,?,?,?)",
-            (cto["id"], "AI.PA", "Air Liquide", 12, 141.5))
-        pb = conn.execute(
-            "INSERT INTO positions (account_id, symbol, label, quantity, pru)"
-            " VALUES (?,?,?,?,?)",
-            (cto["id"], "IWDA.AS", "iShares Core MSCI World UCITS ETF", 38, 118.4))
-        for pid, sym, ps, exd in ((pa.lastrowid, "AI.PA", 3.2, "2026-05-15"),
-                                  (pb.lastrowid, "IWDA.AS", 0.35, "2026-02-20")):
-            conn.execute(
-                "INSERT INTO dividend_events (position_id, ex_date, per_share)"
-                " VALUES (?,?,?)", (pid, exd, ps))
-        for sym, px in (("AI.PA", 168.4), ("IWDA.AS", 135.2)):
-            conn.execute(
-                "INSERT OR REPLACE INTO prices (symbol, price, currency, ts)"
-                " VALUES (?,?,?,?)", (sym, px, "", ts))
-    # module Crowdfunding (démo) : plateformes + projets fictifs → comptes-auto
-    crowdfund.seed_demo(conn, owner)
-    # module Crypto (démo) : wallet fictif synthétique (hors-ligne) → compte-auto
-    crypto.seed_demo(conn, owner)
-    # module Locations & TCO (démo v2026.09.058) : contrat de location du bien
-    # + encaissements mensuels historiques (SANS op matérialisée : import
-    # initial — la matérialisation income est couverte par les tests), fiche
-    # TCO du bien, véhicule financé + dépenses imputées
-    accs = {r["name"]: r["id"] for r in conn.execute(
-        "SELECT name, id FROM accounts WHERE owner=?", (owner,)).fetchall()}
-    apt = accs.get("Appartement locatif")
-    ccur = accs.get("Compte courant")
-    if apt:
-        loan = conn.execute(
-            "SELECT id FROM loans WHERE owner=? AND account_id=?", (owner, apt)).fetchone()
-        conn.execute(
-            "INSERT INTO tco_items (owner, kind, label, account_id, loan_id)"
-            " VALUES (?,?,?,?,?)",
-            (owner, "immo", "Appartement locatif", apt,
-             loan["id"] if loan else None))
-        conn.execute(
-            "INSERT INTO loc_contracts (owner, account_id, tenant, rent_monthly,"
-            " deposit, start_date, active) VALUES (?,?,?,?,?,?,1)",
-            (owner, apt, "M. Weber", 1250, 2500, "2021-04-01"))
-        cid = conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
-        # encaissements du 3 de chaque mois, de 2021-04 au mois courant si le
-        # 3 est déjà passé (sinon mois précédent — jamais de loyer futur)
-        ym = "2021-04"
-        cur = f"{date.today().year:04d}-{date.today().month:02d}"
-        last_ym = cur if date.today().day >= 4 else estate._ym_add(cur, -1)
-        while ym <= last_ym:
-            conn.execute(
-                "INSERT INTO loc_payments (owner, contract_id, op_date, amount,"
-                " month, notes) VALUES (?,?,?,?,?,?)",
-                (owner, cid, ym + "-03", 1250, ym, ""))
-            ym = estate._ym_add(ym, 1)
-    # véhicule financé : crédit auto (table loans, sans bien lié) + fiche TCO
-    if ccur:
-        tl = conn.execute(
-            "INSERT INTO loans (owner, name, loan_type, lender, currency,"
-            " principal_initial, principal_remaining, rate_annual,"
-            " monthly_payment, insurance_monthly, start_date, account_id)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (owner, "Prêt Tesla", "auto", "ING", "EUR", 30000, 30000, 3.9,
-             884, 0, "2024-03-01", None)).lastrowid
-        conn.execute(
-            "INSERT INTO tco_items (owner, kind, label, account_id, loan_id,"
-            " purchase_date, purchase_price, resale_value, resale_date, notes)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (owner, "vehicle", "Tesla Model 3", None, tl, "2024-02-15",
-             39990, 28000, "2025-06-30",
-             "Achetée 39 990 € — apport 9 990 € + crédit 30 000 €"))
-        # estimation argus 28 000 € au 2025-06-30 (> 12 mois au 2026-09 :
-        # le badge « à réactualiser » est visible en démo)
-        # dépenses imputées (ops expense sur le compte courant — sans impact
-        # sur le coût/gain, le modèle ne compte que deposit/income/withdrawal)
-        for d, note, amount, item_kind, cat in (
-            ("2025-03-10", "Assurance auto Tesla", 480, "vehicle", "insurance"),
-            ("2025-09-20", "Entretien Tesla (révision)", 210, "vehicle", "maintenance"),
-            ("2026-01-15", "Carburant Tesla", 140, "vehicle", "fuel"),
-            ("2025-10-15", "Taxe foncière Appartement", 720, "immo", "tax"),
-            ("2026-06-10", "Assurance habitation Appartement (PNO)", 180,
-             "immo", "insurance"),
-        ):
-            tid = conn.execute(
-                "INSERT INTO transactions (account_id, op_date, kind, amount,"
-                " note) VALUES (?,?,?,?,?)",
-                (ccur, d, "expense", amount, note)).lastrowid
-            item = conn.execute(
-                "SELECT id FROM tco_items WHERE owner=? AND kind=? LIMIT 1",
-                (owner, item_kind)).fetchone()
-            if item:
-                conn.execute(
-                    "INSERT INTO tco_imputations (transaction_id, owner, item_id,"
-                    " category) VALUES (?,?,?,?)",
-                    (tid, owner, item["id"], cat))
-    conn.commit()
-    conn.close()
 
 
 def _add_months(_y: int, m: int) -> date:
@@ -683,187 +136,14 @@ async def _vault_ctx_mw(request: Request, call_next):
     return resp
 
 
-class VaultLocked(Exception):
-    pass
 
 
-class TokenScopeDenied(Exception):
-    """Jeton API à portée 'capture' utilisé hors de ses deux appels autorisés."""
-
-
-class ScopeError(Exception):
-    """Cible de consultation membre invalide (membre=...)."""
-
-    def __init__(self, detail: str, status: int):
-        super().__init__(detail)
-        self.detail = detail
-        self.status = status
-
-
-
-
-# ---------------------------------------------------------------- auth
-def _mk_session(conn: sqlite3.Connection, username: str) -> str:
-    token = secrets.token_hex(24)
-    exp = (datetime.now(timezone.utc) + timedelta(days=TTL_DAYS)).isoformat()
-    conn.execute("INSERT INTO sessions (token, username, expires_at) VALUES (?,?,?)", (token, username, exp))
-    conn.commit()
-    return token
-
-
-def _me(request: Request) -> sqlite3.Row | None:
-    token = request.cookies.get(COOKIE)
-    if token:
-        conn = db_main()
-        try:
-            row = conn.execute(
-                "SELECT u.* FROM sessions s JOIN users u ON u.username = s.username"
-                " WHERE s.token=? AND s.expires_at > ?",
-                (token, datetime.now(timezone.utc).isoformat()),
-            ).fetchone()
-        finally:
-            conn.close()
-        return row
-    # Jeton API (extension) : Authorization: Bearer *** — hash en base,
-    # jamais le jeton lui-même. Les comptes protégés ne peuvent pas en créer :
-    # leur coffre exige une session interactive.
-    auth = request.headers.get("authorization", "")
-    if auth[:7].lower() == "bearer " and auth[7:].strip():
-        h = hashlib.sha256(auth[7:].strip().encode()).hexdigest()
-        conn = db_main()
-        try:
-            row = conn.execute(
-                "SELECT u.*, t.scope AS token_scope FROM api_tokens t"
-                " JOIN users u ON u.username = t.username"
-                " WHERE t.token_hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?)",
-                (h, datetime.now(timezone.utc).isoformat()),
-            ).fetchone()
-            # Portée 'capture' (extension Patrimony Capture) : SEULEMENT
-            # GET /api/accounts et POST /api/accounts/{id}/valuation — rien
-            # d'autre (ni exports/imports, ni CRUD, ni admin famille, ni
-            # /api/auth/me). Réduit le jeton de « clé du coffre-fort » à
-            # « clé de la boîte aux lettres ».
-            if row is not None and row["token_scope"] == "capture":
-                p = request.url.path
-                allowed = (
-                    request.method == "GET" and p == "/api/accounts"
-                ) or (
-                    request.method == "POST"
-                    and p.startswith("/api/accounts/")
-                    and p.endswith("/valuation")
-                    and p[len("/api/accounts/"):-len("/valuation")].isdigit()
-                )
-                if not allowed:
-                    raise TokenScopeDenied()
-            # Portée 'crowdfund' (extension de capture Bricks/LPB) : SEULEMENT
-            # l'ingestion des captures du module et la lecture du rapport.
-            if row is not None and row["token_scope"] == "crowdfund":
-                p = request.url.path
-                allowed = (
-                    request.method == "POST" and p == "/api/cf/sync/ingest"
-                ) or (
-                    request.method == "GET" and p == "/api/cf/sync/report"
-                )
-                if not allowed:
-                    raise TokenScopeDenied()
-            if row is not None:
-                conn.execute("UPDATE api_tokens SET last_used_at=datetime('now') WHERE token_hash=?", (h,))
-                conn.commit()
-        finally:
-            conn.close()
-        return row
-    return None
-
-
-def _need_main(request: Request) -> sqlite3.Row:
-    """Garde d'authentification simple (base principale)."""
-    row = _me(request)
-    if row is None:
-        raise PermissionError("auth")
-    return row
-
-
-def _need(request: Request) -> sqlite3.Row:
-    """Garde d'authentification + routage du coffre pour les comptes protégés :
-    une requête de données d'un compte protégé exige un coffre ouvert."""
-    row = _need_main(request)
-    if row["mode"] == "protected":
-        token = request.cookies.get(COOKIE)
-        v = _VAULTS.get(row["username"])
-        if v is None or token not in v["sessions"]:
-            raise VaultLocked()
-        v["sessions"][token] = time.monotonic()  # activité → repousse l'auto-lock
-        ctx = _CTX.get() or {}
-        ctx["vault"] = v
-        ctx["username"] = row["username"]
-        _CTX.set(ctx)
-    return row
-
-
-def _member_target(conn: sqlite3.Connection, u: sqlite3.Row, member: str) -> str:
-    """Valide la cible d'une consultation membre (v2026.09.043) : admin requis ;
-    cible standard UNIQUEMENT — un compte protected répond 404 indistinguable
-    d'un compte inexistant (garantie coffre : l'admin ne voit rien des coffres)."""
-    if u["role"] != "admin":
-        raise ScopeError("Administrateur requis", 403)
-    row = conn.execute(
-        "SELECT username FROM users WHERE username=? AND role='member' AND mode='standard'",
-        (member,),
-    ).fetchone()
-    if row is None:
-        raise ScopeError("Membre introuvable", 404)
-    return row["username"]
-
-
-def _visible_owners(conn: sqlite3.Connection, u: sqlite3.Row, family: bool = False,
-                    member: str | None = None) -> list[str]:
-    """Propriétaires dont les données sont visibles : soi-même, et si l'admin
-    demande la vue famille, tous les membres 'standard' (jamais 'protected') ;
-    member=... = vue d'UN membre (admin, standard uniquement)."""
-    if member:
-        return [_member_target(conn, u, member)]
-    if family and u["role"] == "admin":
-        rows = conn.execute(
-            "SELECT username FROM users WHERE role='member' AND mode='standard'"
-        ).fetchall()
-        return [u["username"]] + [r["username"] for r in rows]
-    return [u["username"]]
-
-
-def _owner_clause(owners: list[str]) -> tuple[str, list]:
-    return "owner IN (%s)" % ",".join("?" * len(owners)), owners
-
-
-def _guard_owned_account(conn: sqlite3.Connection, aid: int, owner: str) -> bool:
-    return conn.execute("SELECT id FROM accounts WHERE id=? AND owner=?", (aid, owner)).fetchone() is not None
 
 
 app = FastAPI(title="Patrimony", docs_url=None, redoc_url=None)
 app.middleware("http")(_vault_ctx_mw)
 
 
-# ------------------------------------------------------------- sécurité web (P2)
-# CSP calée sur public/index.html (inventaire chiffré 2026-12-09) :
-#   - 2 <script> : 1 externe (chart.js@4.4.3 via cdn.jsdelivr.net) + 1 inline ;
-#   - 203 handlers inline (179 onclick=, 22 onchange=, 2 oninput=) ;
-#   - 2 blocs <style> + 499 attributs style="" ;
-#   - 2 fetch() same-origin (/api/...) ; SW /sw.js same-origin ;
-#   - aucun eval / new Function / toDataURL / image ou police externe.
-# → 'unsafe-inline' est requis pour script-src ET style-src (dette assumée :
-#   externaliser le JS inline et retirer 'unsafe-inline' le moment venu).
-CSP = (
-    "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-    "style-src 'self' 'unsafe-inline'; "
-    "img-src 'self'; "
-    "font-src 'self'; "
-    "connect-src 'self'; "
-    "worker-src 'self'; "
-    "object-src 'none'; "
-    "base-uri 'self'; "
-    "form-action 'self'; "
-    "frame-ancestors 'none'"
-)
 
 
 @app.middleware("http")
@@ -959,88 +239,10 @@ async def _scope_err(_req, exc):
 # uniquement l'authentification (sans détail). Ses actions de données ne
 # sont pas journalisées — un journal dans son coffre serait réinscriptible
 # par son détenteur (mauvaise piste d'audit) et nommerait ses actifs.
-_AUDIT_AUTH_EVENTS = {
-    "Connexion", "Échec de connexion", "Déconnexion",
-    "Initialisation du coffre", "Ouverture du coffre",
-    "Armement de la clé de récupération", "Récupération par clé de secours",
-    "Échec de récupération",
-}
-_audit_mode_cache: dict[str, str] = {}
 
 
-def _audit_mode(username: str) -> str | None:
-    """'standard'|'protected' ou None (utilisateur inexistant)."""
-    cached = _audit_mode_cache.get(username)
-    if cached is not None:
-        return cached
-    m = db_main()
-    try:
-        row = m.execute("SELECT mode FROM users WHERE username=?", (username,)).fetchone()
-    finally:
-        m.close()
-    if row is None:
-        return None
-    _audit_mode_cache[username] = row["mode"]
-    return row["mode"]
 
 
-def _audit(username: str, action: str, detail: str = "") -> None:
-    """Journal d'audit (base principale). Méta-données uniquement : jamais de
-    montants ni de contenu financier. Règle de confidentialité (coffres) :
-    un membre protégé n'émet QUE ses événements d'authentification, sans
-    détail — nommer ses actifs ou refléter son rythme d'activité dans le
-    journal reviendrait à fuiter la structure de données que le coffre
-    protège. Ne casse jamais l'action journalisée."""
-    try:
-        if _audit_mode(username or "") == "protected":
-            if action not in _AUDIT_AUTH_EVENTS:
-                return
-            detail = ""
-        m = db_main()
-        try:
-            m.execute(
-                "INSERT INTO audit_log (username, action, detail) VALUES (?,?,?)",
-                (username or "?", action, (detail or "")[:200]),
-            )
-            m.commit()
-        finally:
-            m.close()
-    except Exception:
-        pass
-
-
-class LoginIn(BaseModel):
-    username: str
-    password: str
-
-
-def _login_ratelimited(key: str, limit: int) -> tuple[bool, int]:
-    """True si la tentative est autorisée. Retourne (autorisé, secondes restantes)."""
-    now = time.monotonic()
-    with _LOGIN_GUARD:
-        fails = [t for t in _LOGIN_FAILS.get(key, []) if now - t < LOGIN_WINDOW_SEC]
-        _LOGIN_FAILS[key] = fails
-        if len(fails) >= limit:
-            return False, int(LOGIN_WINDOW_SEC - (now - fails[0])) + 1
-        return True, 0
-
-
-def _login_record_fail(key: str) -> None:
-    with _LOGIN_GUARD:
-        _LOGIN_FAILS.setdefault(key, []).append(time.monotonic())
-
-
-def _login_clear(key: str) -> None:
-    with _LOGIN_GUARD:
-        _LOGIN_FAILS.pop(key, None)
-
-
-def _login_ban_response(retry_in: int) -> JSONResponse:
-    return JSONResponse(
-        {"detail": f"Trop de tentatives. Réessayez dans {retry_in // 60 + 1} min.",
-         "code": "rate_limited"},
-        status_code=429,
-    )
 
 
 @app.post("/api/auth/login")
@@ -1152,10 +354,6 @@ async def me(request: Request):
     return out
 
 
-class TokenIn(BaseModel):
-    name: str = "extension"
-    expires_days: int | None = None
-    scope: str = "full"  # full | capture (extension : 2 appels seulement)
 
 
 @app.get("/api/tokens")
@@ -1221,11 +419,6 @@ async def tokens_delete(tid: int, request: Request):
     return {"ok": True}
 
 
-class PwdIn(BaseModel):
-    current: str
-    new: str
-    wrapped: str = ""  # re-wrap du coffre (comptes protégés) : b64(nonce+ct)
-    salt: str = ""     # nouveau sel KDF (comptes protégés)
 
 
 @app.post("/api/auth/password")
@@ -1260,11 +453,6 @@ async def change_password(body: PwdIn, request: Request):
     return {"ok": True}
 
 
-# ---------------------------------------------------------------- coffre (comptes protégés)
-class VaultInitIn(BaseModel):
-    salt: str
-    wrapped: str
-    dek: str
 
 
 @app.post("/api/vault/init")
@@ -1300,8 +488,6 @@ async def vault_init(body: VaultInitIn, request: Request):
     return {"ok": True}
 
 
-class VaultOpenIn(BaseModel):
-    dek: str
 
 
 @app.post("/api/vault/open")
@@ -1329,12 +515,6 @@ async def vault_open(body: VaultOpenIn, request: Request):
     return {"ok": True}
 
 
-# ------------------------------------------------- clé de récupération du coffre
-class RecoveryArmIn(BaseModel):
-    r_salt: str       # b64 : sel du wrap DEK sous la clé de récupération
-    r_auth_salt: str  # b64 : sel de la preuve d'authentification
-    r_wrapped: str    # b64(nonce+ct) : DEK chiffrée sous PBKDF2(clé, r_salt)
-    r_auth: str       # b64 : PBKDF2(clé, r_auth_salt) — preuve stockée (jamais renvoyée)
 
 
 @app.post("/api/vault/recovery")
@@ -1360,8 +540,6 @@ async def vault_recovery_arm(body: RecoveryArmIn, request: Request):
     return {"ok": True}
 
 
-class RecoveryStartIn(BaseModel):
-    username: str
 
 
 @app.post("/api/vault/recover/start")
@@ -1382,13 +560,6 @@ async def vault_recover_start(body: RecoveryStartIn, request: Request):
             "r_wrapped": m["r_wrapped"]}
 
 
-class RecoveryIn(BaseModel):
-    username: str
-    proof: str        # b64 : PBKDF2(clé de récupération, r_auth_salt) — authentifie
-    dek: str          # b64 : DEK déchiffrée localement avec la clé
-    new_password: str
-    wrapped: str      # re-wrap de la DEK sous le nouveau mot de passe
-    salt: str
 
 
 @app.post("/api/vault/recover")
@@ -1428,12 +599,6 @@ async def vault_recover(body: RecoveryIn, request: Request, response: Response):
     return {"ok": True, "must_change": False}
 
 
-# ---------------------------------------------------------------- famille (admin)
-class FamilyIn(BaseModel):
-    username: str
-    display_name: str = ""
-    password: str
-    mode: str = "standard"  # standard | protected
 
 
 def _member_totals(conn: sqlite3.Connection, username: str) -> dict:
@@ -1508,8 +673,6 @@ async def family_create(body: FamilyIn, request: Request):
     return {"ok": True, "username": username}
 
 
-class FamilyPwdIn(BaseModel):
-    password: str
 
 
 @app.post("/api/family/{username}/reset-password")
@@ -2015,19 +1178,6 @@ async def tax_estimate(account_id: int, request: Request, year: int = 2026,
         conn.close()
 
 
-# ---------------------------------------------------------------- settings
-# Hypothèses fiscales du foyer (v2026.09.032) : stockées PAR MEMBRE dans la
-# table settings (base principale pour les standard, coffre pour les
-# protected — le routage de db() suffit). Valeurs en % pour les taux, 0/1
-# pour les booléens ; les défauts du moteur s'appliquent si absentes.
-TAX_SETTING_DEFAULTS = {
-    "tax_tmi_lu": 42.8,   # taux marginal LU % — barème spéculation/participations
-    "tax_tmi_fr": 0.0,    # taux marginal FR % — 0 = non renseigné (options barème refusées)
-    "tax_married": 0.0,   # imposition collective (abattements doublés)
-    "tax_av_150k": 1.0,   # AV FR : primes ≤ 150 k€ (strate 7,5 %)
-    "tax_substantial": 0.0,  # LU : détention ≥ 10 % (demi-taux au lieu de l'exonération)
-}
-TAX_SETTING_KEYS = tuple(TAX_SETTING_DEFAULTS)
 
 
 def _get_settings(conn: sqlite3.Connection, username: str) -> dict:
@@ -2042,31 +1192,8 @@ def _get_settings(conn: sqlite3.Connection, username: str) -> dict:
     return out
 
 
-FIRE_SETTING_DEFAULTS = {
-    "fire_return": 5.0,      # rendement nominal annuel % des investissements
-    "fire_inflation": 2.0,   # inflation annuelle % (indexe épargne/dépenses/rentes)
-    "fire_swr": 4.0,         # taux de retrait soutenable % (règle des 4 %)
-    "fire_birthyear": 0.0,   # année de naissance (0 = inconnue — pas d'âge affiché)
-}
-FIRE_SETTING_RANGES = {
-    "fire_return": (-5.0, 25.0),
-    "fire_inflation": (0.0, 15.0),
-    "fire_swr": (0.1, 25.0),
-    "fire_birthyear": (1900.0, 2100.0),
-}
-ALL_SETTING_DEFAULTS = {**TAX_SETTING_DEFAULTS, **FIRE_SETTING_DEFAULTS}
 
 
-class SettingsIn(BaseModel):
-    tax_tmi_lu: float | None = None
-    tax_tmi_fr: float | None = None
-    tax_married: int | None = None
-    tax_av_150k: int | None = None
-    tax_substantial: int | None = None
-    fire_return: float | None = None
-    fire_inflation: float | None = None
-    fire_swr: float | None = None
-    fire_birthyear: float | None = None
 
 
 @app.get("/api/settings")
@@ -2122,28 +1249,6 @@ async def put_settings(body: SettingsIn, request: Request):
     return {"ok": True}
 
 
-class AccountIn(BaseModel):
-    name: str
-    asset_class: str
-    institution: str = ""
-    currency: str = "EUR"
-    cost_basis: float = 0
-    fx_override: float | None = None
-    open_date: str | None = None
-    notes: str = ""
-    active: int = 1
-    valuation_mode: str = "manual"
-    symbol: str = ""
-    quantity: float = 0
-    initial_value: float | None = None
-    fees_pct: float | None = None  # frais de gestion annuels % (v2026.09.025)
-    wrapper: str | None = None  # enveloppe fiscale pea|av|cto (v2026.09.027)
-    tax_country: str = ""  # pays fiscal fr|lu|'' (v2026.09.031)
-    loan_principal: float = 0  # capital restant dû du crédit lié (immo, v2026.09.033)
-    loan_rate: float = 0  # taux nominal annuel % du crédit lié (v2026.09.033)
-    loan_monthly: float = 0  # mensualité hors assurance du crédit lié (v2026.09.033)
-    area_m2: float | None = None  # surface du bien (immo, v2026.09.060)
-    price_m2: float | None = None  # prix de référence €/m² du secteur (v2026.09.060)
 
 
 # enveloppe fiscale d'un actif : elle détermine la PV nette (règles FR/LU à
@@ -2478,18 +1583,8 @@ def _fees_paid_eur(conn: sqlite3.Connection, row: sqlite3.Row) -> dict | None:
             "from_ym": first, "to_ym": last}
 
 
-class PositionIn(BaseModel):
-    symbol: str
-    label: str = ""
-    quantity: float = 0
-    pru: float | None = None
-    active: int = 1
 
 
-class DividendIn(BaseModel):
-    ex_date: str
-    per_share: float
-    note: str = ""
 
 
 def _div_source_id(pid: int, ex_date: str) -> str:
@@ -2670,10 +1765,6 @@ async def delete_dividend(did: int, request: Request):
     return {"ok": True}
 
 
-class ValIn(BaseModel):
-    value: float
-    val_date: str | None = None
-    note: str = ""
 
 
 @app.post("/api/accounts/{aid}/valuation")
@@ -2700,17 +1791,6 @@ async def add_valuation(aid: int, body: ValIn, request: Request):
     return {"ok": True}
 
 
-# ---------------------------------------------------------------- multi-devises
-# Devises manuelles supportées (taux BCE « 1 EUR = X devises »). EUR = référence.
-FX_META = {
-    "EUR": {"symbol": "€", "label": "Euro"},
-    "USD": {"symbol": "$", "label": "US Dollar"},
-    "CHF": {"symbol": "CHF", "label": "Franc suisse"},
-    "GBP": {"symbol": "£", "label": "Livre sterling"},
-    "JPY": {"symbol": "¥", "label": "Yen japonais"},
-    "CAD": {"symbol": "C$", "label": "Dollar canadien"},
-    "AUD": {"symbol": "A$", "label": "Dollar australien"},
-}
 @app.post("/api/fx/refresh")
 async def fx_refresh(request: Request):
     """Met à jour les taux de change (BCE). Appel réseau dans le threadpool
@@ -2847,20 +1927,6 @@ async def summary(request: Request, family: int = 0, member: str = ""):
 # neutralisés ; la création d'un bien avec loan_principal > 0 matérialise
 # un crédit (compatibilité anciens clients).
 
-class LoanIn(BaseModel):
-    name: str
-    loan_type: str = "conso"
-    lender: str = ""
-    currency: str = "EUR"
-    principal_initial: float = 0
-    principal_remaining: float = 0
-    rate_annual: float = 0
-    monthly_payment: float = 0
-    insurance_monthly: float = 0
-    start_date: str | None = None
-    account_id: int | None = None
-    notes: str = ""
-    active: int = 1
 
 
 def _loan_err2(p: dict) -> str | None:
@@ -3175,43 +2241,12 @@ async def loan_recompute(lid: int, request: Request):
 # encaissement MATÉRIALISE une op income (source_id loc:enc:<id>) ; les
 # dépenses imputées = lien vers une op expense existante (une op = un objet).
 
-class LocContractIn(BaseModel):
-    account_id: int | None = None
-    tenant: str = ""
-    rent_monthly: float = 0
-    deposit: float = 0
-    start_date: str = ""
-    end_date: str | None = None
-    active: int = 1
-    notes: str = ""
 
 
-class LocPaymentIn(BaseModel):
-    contract_id: int = 0
-    op_date: str = ""
-    amount: float = 0
-    month: str = ""
-    cash_account_id: int | None = None
-    notes: str = ""
 
 
-class TcoItemIn(BaseModel):
-    kind: str = ""
-    label: str = ""
-    account_id: int | None = None
-    loan_id: int | None = None
-    purchase_date: str | None = None
-    purchase_price: float | None = None
-    resale_value: float | None = None  # valeur résiduelle (argus, v2026.09.060)
-    resale_date: str | None = None
-    active: int = 1
-    notes: str = ""
 
 
-class TcoImputeIn(BaseModel):
-    transaction_id: int = 0
-    item_id: int = 0
-    category: str = ""
 
 
 def _loc_account_summary(conn, latest: dict | None, acc_row) -> dict:
@@ -4229,9 +3264,6 @@ async def export(request: Request):
     return JSONResponse(data)
 
 
-class EncIn(BaseModel):
-    password: str
-    payload: str = ""
 
 
 @app.post("/api/export/encrypted")
@@ -4300,10 +3332,6 @@ async def import_data(request: Request):
     return {"ok": True}
 
 
-class TxCsvIn(BaseModel):
-    account_id: int
-    default_kind: str = "deposit"
-    csv_text: str
 
 
 @app.post("/api/transactions/import-csv")
@@ -4372,20 +3400,8 @@ async def audit_list(request: Request, limit: int = 200):
     return {"events": [dict(r) for r in rows]}
 
 
-# ---------------------------------------------------------------- opérations
-KIND_LABELS = {
-    "deposit": "Dépôt", "withdrawal": "Retrait",
-    "income": "Revenu (intérêt/dividende/loyer)", "expense": "Frais / dépense",
-}
-KIND_SIGN = {"deposit": 1, "withdrawal": -1, "income": 1, "expense": -1}
 
 
-class TxIn(BaseModel):
-    account_id: int
-    op_date: str
-    kind: str
-    amount: float
-    note: str = ""
 
 
 @app.get("/api/transactions")
@@ -4472,16 +3488,6 @@ async def delete_transaction(tid: int, request: Request):
     return {"ok": True}
 
 
-# ---------------------------------------------------------------- revenus passifs
-class RuleIn(BaseModel):
-    account_id: int
-    label: str
-    amount: float
-    freq: str = "monthly"
-    months_int: int = 1
-    next_date: str
-    active: int = 1
-    kind: str = "income"  # v2026.09.028 : income | expense (règles de dépenses)
 
 
 def _freq_months(freq: str, months_int: int) -> int:
@@ -4908,42 +3914,12 @@ async def refresh_benchmarks(request: Request, family: int = 0, member: str = ""
 # est matérialisé dans des comptes-auto (classe crowdfunding) par
 # refresh_integration → dashboard/évolution/historique sans double saisie.
 
-class CfProjectIn(BaseModel):
-    platform: str = "bricks"
-    name: str = ""
-    city: str = ""
-    invested: float = 0
-    rate: float = 0
-    duration_months: int = 0
-    start_date: str | None = None
-    expected_end_date: str | None = None
-    actual_end_date: str | None = None
-    status: str = "en_cours"
-    repaid_capital: float = 0
-    interest_received: float = 0
-    interest_net: float = 0
-    interest_remaining: float = 0
-    interest_remaining_net: float = 0
-    real_rate: float = 0
-    contract_type: str = ""
-    valuation: float = 0
-    reinvested_from: int | None = None
-    notes: str = ""
 
 
-class CfPlatformIn(BaseModel):
-    platform: str
-    balance: float | None = None
-    deposited: float | None = None
-    invested_value: float | None = None
 
 
-class CfImportIn(BaseModel):
-    b64: str = ""
 
 
-class CfSyncBodyIn(BaseModel):
-    captures: list = []
 
 
 def _cf_check(body: CfProjectIn) -> str | None:

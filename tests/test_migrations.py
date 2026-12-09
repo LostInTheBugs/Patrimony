@@ -20,6 +20,7 @@ os.environ["VAULT_IDLE_MIN"] = "0"
 import pytest
 
 import src.app as app
+from src import config
 
 PWD = "member-pass-2026"
 
@@ -27,8 +28,8 @@ PWD = "member-pass-2026"
 @pytest.fixture()
 def scratch_dir(monkeypatch):
     d = tempfile.mkdtemp(prefix="patrimony-mig-")
-    monkeypatch.setattr(app, "DATA_DIR", __import__("pathlib").Path(d))
-    monkeypatch.setattr(app, "DB_PATH", __import__("pathlib").Path(d) / "app.db")
+    monkeypatch.setattr(config, "DATA_DIR", __import__("pathlib").Path(d))
+    monkeypatch.setattr(config, "DB_PATH", __import__("pathlib").Path(d) / "app.db")
     return d
 
 
