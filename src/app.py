@@ -46,6 +46,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from src.routes.fx import router as fx_router
 from src.routes.pwa import router as pwa_router
+from src.routes.system import _get_settings, router as system_router
 from src.static import NoCacheStatic
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
@@ -1180,76 +1181,6 @@ async def tax_estimate(account_id: int, request: Request, year: int = 2026,
     finally:
         conn.close()
 
-
-
-
-def _get_settings(conn: sqlite3.Connection, username: str) -> dict:
-    """Réglages résolus (stockés sinon défauts documentés) : fiscal + FIRE."""
-    rows = conn.execute(
-        "SELECT key, value FROM settings WHERE member=?", (username,)
-    ).fetchall()
-    out = dict(ALL_SETTING_DEFAULTS)
-    for r in rows:
-        if r["key"] in out:
-            out[r["key"]] = r["value"]
-    return out
-
-
-
-
-
-
-@app.get("/api/settings")
-async def get_settings(request: Request):
-    u = _need(request)
-    conn = db()
-    try:
-        out = _get_settings(conn, u["username"])
-    finally:
-        conn.close()
-    return out
-
-
-@app.put("/api/settings")
-async def put_settings(body: SettingsIn, request: Request):
-    u = _need(request)
-    vals = {
-        "tax_tmi_lu": body.tax_tmi_lu,
-        "tax_tmi_fr": body.tax_tmi_fr,
-        "tax_married": body.tax_married,
-        "tax_av_150k": body.tax_av_150k,
-        "tax_substantial": body.tax_substantial,
-        "fire_return": body.fire_return,
-        "fire_inflation": body.fire_inflation,
-        "fire_swr": body.fire_swr,
-        "fire_birthyear": body.fire_birthyear,
-    }
-    for key, v in vals.items():
-        if v is None:
-            continue
-        if key in FIRE_SETTING_RANGES:
-            lo, hi = FIRE_SETTING_RANGES[key]
-            if v < lo or v > hi:
-                return JSONResponse({"detail": f"Valeur {key} invalide ({lo}-{hi})"}, status_code=400)
-        elif key in ("tax_tmi_lu", "tax_tmi_fr"):
-            if v < 0 or v > 100:
-                return JSONResponse({"detail": "Taux marginal invalide (0-100 %)"}, status_code=400)
-        elif v not in (0, 1):
-            return JSONResponse({"detail": "Valeur invalide (0 ou 1)"}, status_code=400)
-    conn = db()
-    try:
-        for key, v in vals.items():
-            if v is None:
-                continue
-            conn.execute(
-                "INSERT INTO settings (member, key, value) VALUES (?,?,?)"
-                " ON CONFLICT(member, key) DO UPDATE SET value=excluded.value",
-                (u["username"], key, float(v)),
-            )
-        conn.commit()
-    finally:
-        conn.close()
-    return {"ok": True}
 
 
 
@@ -3208,12 +3139,6 @@ async def evolution(request: Request, months: int = 12, family: int = 0, member:
 
 
 # ---------------------------------------------------------------- divers
-@app.get("/api/version")
-async def version():
-    # disclaimer optionnel de la page de login (env DISCLAIMER, lu à la
-    # demande : configurable par déploiement sans redémarrage)
-    return {"version": VERSION, "disclaimer": (os.environ.get("DISCLAIMER") or "").strip() or None}
-
 
 @app.get("/api/export")
 async def export(request: Request):
@@ -3346,26 +3271,6 @@ async def export_csv(kind: str, request: Request):
             "Content-Disposition": f"attachment; filename=patrimony-{kind}-{date.today().isoformat()}.csv"
         },
     )
-@app.get("/api/audit")
-async def audit_list(request: Request, limit: int = 200):
-    """Journal d'audit — admin uniquement. Méta-données : jamais de montants."""
-    u = _need(request)
-    if u["role"] != "admin":
-        return JSONResponse({"detail": "Administrateur requis"}, status_code=403)
-    limit = max(10, min(limit, 1000))
-    conn = db_main()
-    try:
-        rows = conn.execute(
-            "SELECT ts, username, action, detail FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)
-        ).fetchall()
-    finally:
-        conn.close()
-    return {"events": [dict(r) for r in rows]}
-
-
-
-
-
 
 @app.get("/api/transactions")
 async def list_transactions(request: Request, account_id: int | None = None,
@@ -4614,6 +4519,7 @@ async def cw_history(request: Request, wallet_id: int = 0,
 
 app.include_router(fx_router)
 app.include_router(pwa_router)
+app.include_router(system_router)
 
 app.mount("/", NoCacheStatic(directory=PUBLIC_DIR, html=True), name="public")
 
