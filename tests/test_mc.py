@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 
 import src.app as app
 import src.routes.simulations as simulations
+import src.routes.markets as markets
 import src.fire as fire
 import src.mc as mc
 
@@ -156,6 +157,7 @@ def test_route_mc_guards_and_cache(admin_c, monkeypatch):
 
     monkeypatch.setattr(app, "_yahoo_chart", fake_chart)
     monkeypatch.setattr(simulations, "_yahoo_chart", fake_chart)
+    monkeypatch.setattr(markets, "_yahoo_chart", fake_chart)
     r3 = c.get("/api/fire/montecarlo", params={"principal": 200000,
                                                "savings_month": 1000,
                                                "expenses_month": 2500,

@@ -16,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+import src.routes.markets as markets
 
 PWD = "member-pass-2026"
 
@@ -187,6 +188,8 @@ def test_refresh_portfolio_aggregation_and_backfill(admin_c, monkeypatch):
         return {"points": pts[symbol]}
     monkeypatch.setattr(app, "fetch_quote", fake_quote)
     monkeypatch.setattr(app, "_yahoo_chart", fake_chart)
+    monkeypatch.setattr(markets, "fetch_quote", fake_quote)
+    monkeypatch.setattr(markets, "_yahoo_chart", fake_chart)
 
     r = m.post("/api/refresh-prices")
     assert r.status_code == 200, r.text
@@ -216,6 +219,7 @@ def test_refresh_portfolio_aggregation_and_backfill(admin_c, monkeypatch):
     def fake_quote2(symbol, asset_class):
         return None if symbol == "SYM2" else {"price": 11.0, "currency": "EUR"}
     monkeypatch.setattr(app, "fetch_quote", fake_quote2)
+    monkeypatch.setattr(markets, "fetch_quote", fake_quote2)
     r = m.post("/api/refresh-prices")
     assert any(s["id"] == aid and "cours" in s["error"] for s in r.json()["status"])
 
