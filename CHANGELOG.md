@@ -2,6 +2,18 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **In-app updates** — the server checks GitHub Releases hourly (configurable,
+  can be disabled), shows every release newer than the installed one, and lets
+  the admin request an update manually or automatically. Docker installs are
+  updated by a host-side applier (systemd timer); desktop builds notify and
+  link to the release.
+- **Release workflow** — pushing a `YYYY.MM.NNN` tag publishes the GitHub
+  Release, with notes taken from this changelog.
+
 ## [2026.09.074] — 2026-09-13
 
 ### Added

@@ -7,6 +7,7 @@ En mode bureau, il n'y a rien à appliquer : notification seule.
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from src.security import _need
 from src.services import updates
@@ -36,7 +37,7 @@ async def check_now(request: Request):
     u = _need(request)
     if u["role"] != "admin":
         return JSONResponse({"detail": "Administrateur requis"}, status_code=403)
-    return updates.run_check()
+    return await run_in_threadpool(updates.run_check)
 
 
 @router.post("/api/update/apply")
