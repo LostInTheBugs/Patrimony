@@ -2,6 +2,7 @@
 publiquement via /api/version, sans valeur si non configuré.
 (Env de test posé par tests/test_app.py — ordre alphabétique garanti.)"""
 import os
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,7 +19,7 @@ def test_version_disclaimer_passthrough(client):
     os.environ["DISCLAIMER"] = "Démo publique — données fictives."
     try:
         d = client.get("/api/version").json()
-        assert d["version"].startswith("2026.09.")
+        assert re.fullmatch(r"\d{4}\.\d{2}\.\d{3}(-c\d+)?", d["version"]), d["version"]
         assert d["disclaimer"] == "Démo publique — données fictives."
     finally:
         del os.environ["DISCLAIMER"]
@@ -28,4 +29,4 @@ def test_version_disclaimer_empty_by_default(client):
     os.environ.pop("DISCLAIMER", None)
     d = client.get("/api/version").json()
     assert d["disclaimer"] is None
-    assert app.VERSION.startswith("2026.09.")
+    assert re.fullmatch(r"\d{4}\.\d{2}\.\d{3}(-c\d+)?", app.VERSION), app.VERSION

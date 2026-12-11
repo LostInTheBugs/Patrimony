@@ -202,6 +202,7 @@
   #updBar{display:flex;align-items:center;gap:10px;background:linear-gradient(90deg,#3a2f0b,#1f1a08);border:1px solid var(--gold);border-radius:10px;padding:8px 14px;margin-bottom:12px;font-size:13px}
   #updBar button{margin-left:auto}
   .upd-notes{white-space:pre-wrap;font-size:12.5px;background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:10px;max-height:260px;overflow:auto;margin:6px 0 14px}
+  .upd-gh{color:var(--gold2);font-size:12.5px;text-decoration:none} .upd-gh:hover{text-decoration:underline}
   body[data-member] #navSim,body[data-member] #navParams,body[data-member] #segScope{display:none!important}
   body[data-member] #pageDash .btn,body[data-member] #pageEv .btn,body[data-member] #pageActifs .btn,
   body[data-member] #pageOps .btn,body[data-member] #pageRev .btn{display:none} /* pages de données = lecture pure */
@@ -4018,7 +4019,7 @@ function openUpdModal() {
   (UPD.changes || []).forEach(c => {
     h += '<h4>'+esc(c.version)+' — '+esc(fmtDate((c.published_at || '').slice(0,10)))+'</h4>';
     if (c.url) {
-      h += '<div><a href="'+esc(c.url)+'" target="_blank" rel="noopener">'+t('updOnGithub')+'</a></div>';
+      h += '<div><a class="upd-gh" href="'+esc(c.url)+'" target="_blank" rel="noopener">'+t('updOnGithub')+'</a></div>';
     }
     h += '<div class="upd-notes">'+esc(c.notes || '')+'</div>';
   });

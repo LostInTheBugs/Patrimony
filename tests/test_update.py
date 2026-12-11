@@ -256,3 +256,16 @@ def test_tick_sans_auto_apply(monkeypatch):
     _fake_fetch(monkeypatch, [_raw(NEWER)])
     updates.tick()
     assert not _state_file("update-request.json").exists()
+
+
+def test_erreurs_traduites_en_anglais(monkeypatch):
+    _fake_fetch(monkeypatch, [_raw(OLDER)])
+    updates.run_check()
+    c = _admin_client()
+    r = c.post("/api/update/apply", headers={"Accept-Language": "en"})
+    assert r.status_code == 400
+    assert r.json()["detail"] == f"Already up to date ({config.VERSION})"
+    r2 = c.put("/api/update/settings", json={"check_interval_s": 5},
+               headers={"Accept-Language": "en"})
+    assert r2.status_code == 400
+    assert r2.json()["detail"] == "Invalid check interval"

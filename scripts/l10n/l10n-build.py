@@ -39,6 +39,22 @@ EXTRA = {
         "en": "A loan can only be linked to a real-estate asset",
         "de": "Ein Darlehen kann nur an eine Immobilie gebunden werden",
         "lu": "E Kredit kann nëmme mat engem Immobilie-Actif verbonne ginn"},
+    "Version de bureau : téléchargez la nouvelle version depuis la page de la release": {
+        "en": "Desktop version: download the new version from the release page",
+        "de": "Desktop-Version: Laden Sie die neue Version von der Release-Seite herunter",
+        "lu": "Desktop-Versioun: lued déi nei Versioun vun der Release-Säit erof"},
+    "Déjà à jour ({version})": {
+        "en": "Already up to date ({version})",
+        "de": "Bereits aktuell ({version})",
+        "lu": "Schonn op Datum ({version})"},
+    "Une demande de mise à jour est déjà en attente": {
+        "en": "An update request is already pending",
+        "de": "Eine Aktualisierungsanfrage ist bereits ausstehend",
+        "lu": "Eng Aktualiséierungsufro waart schonn"},
+    "Intervalle de vérification invalide": {
+        "en": "Invalid check interval",
+        "de": "Ungültiges Prüfintervall",
+        "lu": "Net valabelen Kontrollintervall"},
 }
 
 msgs = keys["messages"]
@@ -56,7 +72,7 @@ def build(src, extra, tag):
     return out
 
 EN, DE, LU = build(en, EXTRA, "en"), build(de, EXTRA, "de"), build(lu, EXTRA, "lu")
-assert len(EN) == len(DE) == len(LU) == 76
+assert len(EN) == len(DE) == len(LU) == 80
 
 # en-têtes CSV : les traducteurs ont reçu la clé FR -> sens ; structure {fr: {lang}}
 ERRORS = {m: {"en": EN[m], "de": DE[m], "lu": LU[m]} for m in EN}
