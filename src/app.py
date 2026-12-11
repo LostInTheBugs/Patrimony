@@ -63,6 +63,8 @@ from src.routes.markets import _inv_flows, _inv_row, _inv_totals, router as mark
 from src.routes.vault import router as vault_router
 from src.routes.auth import router as auth_router
 from src.routes.crowdfund import router as crowdfund_router
+from src.routes.update import router as update_router
+from src.services import updates
 from src.static import NoCacheStatic
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
@@ -306,6 +308,7 @@ app.include_router(markets_router)
 app.include_router(vault_router)
 app.include_router(auth_router)
 app.include_router(crowdfund_router)
+app.include_router(update_router)
 
 app.mount("/", NoCacheStatic(directory=PUBLIC_DIR, html=True), name="public")
 
@@ -321,4 +324,12 @@ if os.environ.get("PAT_CRYPTO_AUTO", "1") != "0":
         name="pat-crypto-auto", kwargs={"max_age_h": float(
             os.environ.get("PAT_CRYPTO_MAX_AGE_H", "24"))},
     ).start()
+
+# Mises à jour (P4a) : vérification périodique des releases GitHub (lecture
+# anonyme) et dépôt d'une demande que l'applicateur de l'hôte exécutera (P4b).
+# Le premier passage est différé (jitter 30–120 s) : le démarrage n'attend
+# jamais le réseau. PAT_UPDATE_CHECK=0 désactive (tests).
+if os.environ.get("PAT_UPDATE_CHECK", "1") != "0":
+    threading.Thread(target=updates.update_loop, daemon=True,
+                     name="pat-update-check").start()
 
