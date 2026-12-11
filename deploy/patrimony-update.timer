@@ -1,0 +1,10 @@
+[Unit]
+Description=Patrimony — vérifie chaque minute si une mise à jour a été demandée
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+Unit=patrimony-update.service
+
+[Install]
+WantedBy=timers.target
