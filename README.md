@@ -116,6 +116,10 @@ class, multi-year history) is hosted for review:
 | `LOGIN_MAX_FAILS` | `5` | Login attempts allowed per (IP, account) per window |
 | `LOGIN_MAX_FAILS_USER` | `10` | Login attempts allowed per account per window |
 | `LOGIN_WINDOW_SEC` | `900` | Anti-bruteforce sliding window (seconds) |
+| `PAT_UPDATE_CHECK` | `1` | `0` disables the background update check (GitHub Releases) |
+| `PAT_UPDATE_MODE` | auto | `server` (Docker: the admin can request the update) or `desktop` (notify only); auto-detected |
+| `PAT_UPDATE_REPO` | `LostInTheBugs/Patrimony` | Repository whose releases are checked |
+| `PAT_COMPOSE_FILE` | `docker-compose.yml` | Read from `.env` by the host updater: compose file to rebuild (e.g. `docker-compose.lan.yml`) |
 
 > ⚠️ **Security** : sur LAN, `ADMIN_USER` et `ADMIN_PASSWORD` doivent être fournis via `.env` (jamais de valeur par défaut). Le serveur refuse de démarrer avec `change-me` sur une première installation. Sur la démo cloud (`docker-compose.yml`), `ADMIN_PASSWORD=change-me` est intentional — données fictives uniquement. Ne jamais exposer sur internet sans mots de passe forts et HTTPS. Les coffres des membres protégés sont chiffrés au repos ; l'instance démo ne contient que des données fictives.
 >
@@ -154,6 +158,44 @@ guides in four languages (FR / EN / DE / LU). The Windows executable is
 **unsigned**: if Windows Defender flags it, use « Actions → Allow on
 device » (known false positive — reported to Microsoft, cleared in
 September 2026).
+
+## Updates
+
+Patrimony checks [GitHub Releases](https://github.com/LostInTheBugs/Patrimony/releases)
+in the background: first check 30–120 s after start-up (never blocking it), then
+every hour by default. The admin sees every release newer than the installed one,
+with its notes, and can change the check interval (or disable it) and turn
+automatic updates on or off. Checks use `If-None-Match` (a `304` does not count
+against GitHub's anonymous quota of 60 requests/hour/IP) and respect the
+`X-RateLimit-*` headers. State lives in `data/updates/` (no schema change).
+
+### Docker (server)
+
+The app never restarts itself (no Docker socket in the container, by design).
+« Update » only drops a request in `data/updates/update-request.json`; a host
+service applies it. Install it once, from the app folder (a git clone):
+
+```bash
+sudo cp deploy/patrimony-update.service deploy/patrimony-update.timer /etc/systemd/system/
+sudo sed -i "s#/opt/patrimony#$(pwd)#" /etc/systemd/system/patrimony-update.service
+sudo systemctl daemon-reload && sudo systemctl enable --now patrimony-update.timer
+```
+
+Every minute, `deploy/apply-update.py` looks for a request. When it finds one, it
+checks the free disk space (1.5 GB, `PAT_MIN_FREE_GB` in `.env`), backs up
+`data/app.db` with SQLite's backup API to `data/backups/` (last 10 kept), checks
+out the release tag, rebuilds with `docker compose -f $PAT_COMPOSE_FILE up -d --build`
+and waits until `/api/version` reports the new version. The result shows up in
+the app. There is no automatic rollback: on failure, restore the backup named in
+the result. Dry run: `sudo python3 deploy/apply-update.py --dry-run`.
+
+The restart locks every open vault (keys live in memory only): members unlock
+them again; no data is lost.
+
+### Desktop (Windows / macOS)
+
+Desktop builds notify you and link to the release page: download the new zip and
+replace the app, keeping the `data/` folder next to it.
 
 ## Financial model & limitations
 
