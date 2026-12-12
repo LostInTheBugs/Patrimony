@@ -29,7 +29,7 @@ from src import config
 from src.services import updates
 
 PWD = "member-pass-2026"
-NEWER = "2026.12.001"      # plus récente que la version installée (2026.09.074)
+NEWER = "2099.01.001"      # toujours plus récente que la version installée (VERSION)
 OLDER = "2026.09.001"      # plus ancienne
 
 
@@ -90,20 +90,20 @@ def test_vtuple_ordre():
 
 def test_run_check_filtre(monkeypatch):
     _fake_fetch(monkeypatch, [
-        _raw("2026.12.001"),
+        _raw("2099.12.001"),
         _raw("v1.2.0"),                                # tag non conforme
-        _raw("2026.11.002", draft=True),               # brouillon
-        _raw("2026.11.003", prerelease=True),          # pré-version
-        _raw("2026.10.001"),
+        _raw("2099.11.002", draft=True),               # brouillon
+        _raw("2099.11.003", prerelease=True),          # pré-version
+        _raw("2099.10.001"),
         _raw(OLDER),
     ])
     st = updates.run_check()
-    assert [r["version"] for r in st["changes"]] == ["2026.12.001", "2026.10.001"]
-    assert st["latest"]["version"] == "2026.12.001"
+    assert [r["version"] for r in st["changes"]] == ["2099.12.001", "2099.10.001"]
+    assert st["latest"]["version"] == "2099.12.001"
     assert st["available"] is True
     assert st["check"]["error"] == ""
     brut = json.loads(_state_file("state.json").read_text(encoding="utf-8"))
-    assert [r["version"] for r in brut["releases"]] == ["2026.12.001", "2026.10.001", OLDER]
+    assert [r["version"] for r in brut["releases"]] == ["2099.12.001", "2099.10.001", OLDER]
     assert brut["etag"] == "W/\"test\""
 
 
