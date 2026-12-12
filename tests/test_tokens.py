@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src.db import db_main
 
 PWD = "member-pass-2026"
 
@@ -40,7 +41,7 @@ def test_token_lifecycle_hash_at_rest_and_bearer_auth(admin_c):
     assert j["expires_at"] and "T" in j["expires_at"]
 
     # stocké HACHÉ : le jeton brut n'apparaît jamais en base
-    m = app.db_main()
+    m = db_main()
     rows = m.execute("SELECT token_hash, name FROM api_tokens WHERE username='admin'").fetchall()
     m.close()
     assert len(rows) == 1
@@ -74,7 +75,7 @@ def test_token_expiration(admin_c):
     r = admin_c.post("/api/tokens", json={"name": "court", "expires_days": 1})
     raw = r.json()["token"]
     # on simule l'expiration directement en base
-    m = app.db_main()
+    m = db_main()
     m.execute("UPDATE api_tokens SET expires_at = ? WHERE username='admin'",
               (__import__("datetime").datetime(2020, 1, 1).isoformat(),))
     m.commit()

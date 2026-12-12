@@ -26,6 +26,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src.db import db_main
+from src import config
 from src.backup_crypto import decrypt_bytes, encrypt_bytes
 
 PWD = "member-pass-2026"
@@ -38,7 +40,7 @@ def test_wal_journal_mode_and_backup_roundtrip():
     pre-version) doit lire l'état complet (data + wal) d'une base WAL."""
     import sqlite3
 
-    conn = sqlite3.connect(str(app.DB_PATH))
+    conn = sqlite3.connect(str(config.DB_PATH))
     try:
         mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
         timeout = conn.execute("PRAGMA busy_timeout").fetchone()[0]
@@ -48,7 +50,7 @@ def test_wal_journal_mode_and_backup_roundtrip():
     assert timeout == 5000, timeout
     # round-trip de sauvegarde sur base WAL : rien ne se perd
     dst = sqlite3.connect(":memory:")
-    src = sqlite3.connect(str(app.DB_PATH))
+    src = sqlite3.connect(str(config.DB_PATH))
     try:
         src.backup(dst)
         n_users = dst.execute("SELECT COUNT(*) FROM users").fetchone()[0]
@@ -86,7 +88,7 @@ def _seed_member_data(c):
     aid = r.json()["id"]
     c.post(f"/api/accounts/{aid}/valuation", json={"value": 1234.56, "val_date": "2026-01-15"})
     c.post(f"/api/accounts/{aid}/valuation", json={"value": 1300.0, "val_date": "2026-06-15"})
-    conn = app.db_main()
+    conn = db_main()
     try:
         conn.execute(
             "INSERT INTO transactions (account_id, op_date, kind, amount, note) VALUES (?,?,?,?,?)",
@@ -104,7 +106,7 @@ def _seed_member_data(c):
 
 def _snapshot(c):
     """État complet d'un propriétaire, pour comparaison stricte."""
-    conn = app.db_main()
+    conn = db_main()
     try:
         accs = [dict(r) for r in conn.execute(
             "SELECT * FROM accounts WHERE owner='bak-user' ORDER BY id").fetchall()]
@@ -138,7 +140,7 @@ def test_encrypted_backup_restore_full_round_trip(admin_c):
     assert len(plain["transactions"]) == 1 and len(plain["income_rules"]) == 1
 
     # perte de données simulée
-    conn = app.db_main()
+    conn = db_main()
     try:
         conn.execute("DELETE FROM accounts WHERE owner='bak-user'")
         conn.commit()
@@ -188,7 +190,7 @@ def test_plain_export_now_contains_tx_and_legacy_import_still_works(admin_c):
     assert len(exp["transactions"]) == 1 and len(exp["income_rules"]) == 1
     # ancien format (sans transactions ni règles) : toujours importable
     legacy = {k: exp[k] for k in ("app", "accounts", "valuations")}
-    conn = app.db_main()
+    conn = db_main()
     try:
         conn.execute("DELETE FROM accounts WHERE owner='bak-user3'")
         conn.commit()

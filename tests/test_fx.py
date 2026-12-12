@@ -19,6 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src.db import db_main
 from src import fx
 
 PWD = "member-pass-2026"
@@ -46,7 +47,7 @@ def _member(admin_c, name):
 
 def _seed_rates(dates: dict[str, dict[str, float]], source="ecb"):
     """dates: {day: {ccy: rate}} — taux BCE « unités par EUR »."""
-    conn = app.db_main()
+    conn = db_main()
     try:
         for day, ccs in dates.items():
             for ccy, rate in ccs.items():
@@ -154,7 +155,7 @@ def test_fx_benchmarks_and_ecb_parser_and_refresh(admin_c, monkeypatch):
     assert r.status_code == 200, r.text
     j = r.json()
     assert j["updated"] == 3  # USD, GBP, JPY (XXX hors liste supportée)
-    conn = app.db_main()
+    conn = db_main()
     n = conn.execute("SELECT COUNT(*) c FROM fx_rates WHERE rate_date='2026-09-04'").fetchone()["c"]
     usd = conn.execute("SELECT rate FROM fx_rates WHERE ccy='USD' AND rate_date='2026-09-04'").fetchone()
     conn.close()

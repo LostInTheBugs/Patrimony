@@ -22,9 +22,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src.db import db_main
+from src import security
 import src.routes.auth as auth
 from src import vault
-from src.app import _hash, _verify
+from src.security import _hash, _verify
 
 DEK = base64.b64encode(b"\x11" * 32).decode()
 DEK_WRONG = base64.b64encode(b"\x22" * 32).decode()
@@ -33,15 +35,15 @@ PWD = "member-pass-2026"
 
 @pytest.fixture(autouse=True)
 def _clean_state():
-    app._LOGIN_FAILS.clear()
+    security._LOGIN_FAILS.clear()
     # referme les coffres restés ouverts par un test précédent
-    for uname, v in list(app._VAULTS.items()):
+    for uname, v in list(vault.VAULTS.items()):
         if v["conn"] is not None:
             try:
                 v["conn"]._hard_close()
             except Exception:
                 pass
-        app._VAULTS.pop(uname, None)
+        vault.VAULTS.pop(uname, None)
     yield
 
 
@@ -91,8 +93,6 @@ def test_login_unknown_user_rejected():
 
 
 def test_login_rate_limit_per_user():
-    app.LOGIN_MAX_FAILS = 3
-    app.LOGIN_MAX_FAILS_USER = 3
     auth.LOGIN_MAX_FAILS = 3
     auth.LOGIN_MAX_FAILS_USER = 3
     try:
@@ -103,11 +103,9 @@ def test_login_rate_limit_per_user():
         r = _login(c, uname, "wrong-password", expected=429)
         assert r.json()["code"] == "rate_limited"
         # la levée du blocage (fenêtre écoulée) débloque le compte
-        app._LOGIN_FAILS.clear()
+        security._LOGIN_FAILS.clear()
         _login(c, uname, "wrong-password", expected=401)
     finally:
-        app.LOGIN_MAX_FAILS = 5
-        app.LOGIN_MAX_FAILS_USER = 10
         auth.LOGIN_MAX_FAILS = 5
         auth.LOGIN_MAX_FAILS_USER = 10
 
@@ -167,7 +165,7 @@ def test_owner_isolation_between_members():
 # ---------------------------------------------------------------- coffre protégé
 
 def _vault_row(username: str):
-    m = app.db_main()
+    m = db_main()
     try:
         return m.execute(
             "SELECT blob, canary FROM vaults WHERE username=?", (username,)
@@ -212,7 +210,7 @@ def test_protected_vault_cycle():
     assert len(accs) == 1
 
     # isolation : rien en clair dans la base principale (ni comptes ni enfant)
-    m = app.db_main()
+    m = db_main()
     n = m.execute("SELECT COUNT(*) c FROM accounts WHERE owner='vault-p1'").fetchone()["c"]
     m.close()
     assert n == 0
@@ -221,7 +219,6 @@ def test_protected_vault_cycle():
     # le blob contient bien une base SQLite chiffrée (déchiffrable avec la DEK)
     row = _vault_row("vault-p1")
     raw = base64.b64decode(row["blob"])
-    import src.app as _app  # noqa: F401  (accès _AESGCM ci-dessous)
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     clear = AESGCM(base64.b64decode(DEK)).decrypt(raw[:12], raw[12:], None)
     assert clear.startswith(b"SQLite format 3")
@@ -240,7 +237,7 @@ def test_protected_vault_cycle():
     # --- 6. fermeture complète puis open à froid : mauvaise DEK refusée, bonne acceptée
     _logout(c1)
     _logout(c2)
-    assert "vault-p1" not in app._VAULTS
+    assert "vault-p1" not in vault.VAULTS
     c3 = TestClient(app.app)
     _login(c3, "vault-p1", PWD)
     assert c3.post("/api/vault/open", json={"dek": DEK_WRONG}).status_code == 400
@@ -250,7 +247,7 @@ def test_protected_vault_cycle():
     _logout(c3)
 
     # --- 7. coffre hérité sans canary : rétro-armé au 1er open à froid
-    m = app.db_main()
+    m = db_main()
     m.execute("UPDATE vaults SET canary='' WHERE username='vault-p1'")
     m.commit()
     m.close()
@@ -279,7 +276,7 @@ def test_vault_auto_lock_after_idle():
         v = vault.VAULTS["vault-p2"]
         tok = next(iter(v["sessions"]))
         v["sessions"][tok] = time.monotonic() - 3600
-        m = app.db_main()
+        m = db_main()
         try:
             vault.gc("vault-p2", v, m)
         finally:

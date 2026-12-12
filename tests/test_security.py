@@ -18,6 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src import security
 
 PWD = "member-pass-2026"
 
@@ -50,7 +51,7 @@ DATA_ENDPOINTS = [
 
 @pytest.fixture(autouse=True)
 def _clean():
-    app._LOGIN_FAILS.clear()
+    security._LOGIN_FAILS.clear()
     yield
 
 

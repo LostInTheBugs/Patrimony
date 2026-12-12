@@ -22,6 +22,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src.db import db_main
+import src.services.quotes as quotes
 import src.routes.simulations as simulations
 import src.routes.markets as markets
 import src.fire as fire
@@ -148,14 +150,13 @@ def test_route_mc_guards_and_cache(admin_c, monkeypatch):
                                                "n_sims": 10})
     assert r2.status_code == 400
     calls = {"n": 0}
-    real = app._yahoo_chart
+    real = quotes._yahoo_chart
 
     def fake_chart(symbol, rng="1d", interval="1d"):
         calls["n"] += 1
         assert symbol == "IWDA.L" and rng == "max" and interval == "1mo"
         return _fake_series()
 
-    monkeypatch.setattr(app, "_yahoo_chart", fake_chart)
     monkeypatch.setattr(simulations, "_yahoo_chart", fake_chart)
     monkeypatch.setattr(markets, "_yahoo_chart", fake_chart)
     r3 = c.get("/api/fire/montecarlo", params={"principal": 200000,
@@ -188,7 +189,7 @@ def test_route_mc_guards_and_cache(admin_c, monkeypatch):
     assert r4.json() == j  # même seed → même résultat
     # index inconnu → 400 ; clé réservée mc:iwda présente en base
     assert c.get("/api/fire/montecarlo", params={"index": "nope"}).status_code == 400
-    conn = app.db_main()
+    conn = db_main()
     n = conn.execute("SELECT COUNT(*) c FROM index_levels WHERE key='mc:iwda'").fetchone()["c"]
     conn.close()
     assert n == 308
@@ -199,7 +200,6 @@ def test_route_mc_guards_and_cache(admin_c, monkeypatch):
 
 def test_route_mc_sans_reseau_502(admin_c, monkeypatch):
     c = _member(admin_c, "mc-offline")
-    monkeypatch.setattr(app, "_yahoo_chart", lambda *a, **k: None)
     monkeypatch.setattr(simulations, "_yahoo_chart", lambda *a, **k: None)
     # sp500 : clé mc:sp500 jamais peuplée dans ce process → fetch requis → None
     r = c.get("/api/fire/montecarlo", params={"principal": 200000,

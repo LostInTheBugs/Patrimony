@@ -38,6 +38,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src.db import db
 
 
 def _login(c, user, pwd):
@@ -241,7 +242,7 @@ def test_scenario_multi_devise():
     # taux BCE posé comme le ferait /api/fx/refresh (1 EUR = 0,95 CHF).
     # La conversion utilise le taux AU JOUR DE LA VALORISATION — la
     # valorisation initiale porte la DATE D'OUVERTURE du compte.
-    conn = app.db()
+    conn = db()
     conn.execute(
         "INSERT OR REPLACE INTO fx_rates (ccy, rate_date, rate, source)"
         " VALUES (?,?,?,?)", ("CHF", "2026-06-01", 0.95, "ecb"))
@@ -257,7 +258,7 @@ def test_scenario_multi_devise():
     # second actif dans une devise SANS aucun taux en base → listé, exclu des
     # totaux (jamais muet) — CAD n'est seedé par aucun fichier de tests
     # (même convention que test_loans) ; la purge rend le scénario déterministe
-    conn = app.db()
+    conn = db()
     conn.execute("DELETE FROM fx_rates WHERE ccy='CAD'")
     conn.commit()
     conn.close()

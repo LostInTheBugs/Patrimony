@@ -23,6 +23,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src.db import db_main
 
 PWD = "member-pass-2026"
 
@@ -62,7 +63,7 @@ def _val(c, aid, d, value):
 def _sql_tx(account_id, op_date, kind, amount, note=""):
     """Insertion SQL directe (les routes API transactions ont été remplacées
     par l'import CSV ; ici on teste les CALCULS, pas la saisie)."""
-    conn = app.db_main()
+    conn = db_main()
     try:
         conn.execute(
             "INSERT INTO transactions (account_id, op_date, kind, amount, note) VALUES (?,?,?,?,?)",
@@ -86,7 +87,7 @@ def test_summary_latest_valuation_classes_gains(admin_c):
     a3 = _mk_acc(c, "PEA sans valeur")  # aucune valorisation → exclu des totaux
     a4 = _mk_acc(c, "Clôturé", "bourse", cost_basis=300)
     _val(c, a4, "2026-01-01", 9000)
-    conn = app.db_main()  # clôture APRÈS valorisation (une val. exige active=1)
+    conn = db_main()  # clôture APRÈS valorisation (une val. exige active=1)
     try:
         conn.execute("UPDATE accounts SET active=0 WHERE id=?", (a4,))
         conn.commit()
@@ -197,7 +198,7 @@ def test_benchmarks_math_exact(admin_c):
     """Annualisation, simulation de flux, livret composé, perf utilisateur —
     valeurs épinglées dans un monde seedé sans réseau (levels géométriques)."""
     today = datetime.date.today()
-    conn = app.db_main()
+    conn = db_main()
     try:
         for key, growth in (("cac", 1.01), ("iwda", 1.005), ("nasdaq", 1.02),
                             ("sp500", 1.0), ("stoxx", 1.003)):
