@@ -53,7 +53,9 @@ from src.routes.crowdfund import router as crowdfund_router
 from src.routes.update import router as update_router
 from src.services import updates
 from src.static import NoCacheStatic
+from src import config
 from src import crypto
+from src import security
 from src import l10n
 from src import vault
 from src.config import COOKIE, CSP, DB_PATH, PUBLIC_DIR
@@ -74,7 +76,7 @@ async def _vault_ctx_mw(request: Request, call_next):
     coffre, lui, est posé par _need() dans le contexte du handler.
     Limité aux chemins /api/* : les assets statiques n'ont pas d'état à gérer
     (évite 1-2 requêtes SQL + un rollback par fichier servi)."""
-    if not request.url.path.startswith("/api/"):
+    if not request.scope.get("path", "").startswith("/api/"):
         return await call_next(request)
     resp = await call_next(request)
     token = request.cookies.get(COOKIE)
@@ -108,17 +110,27 @@ app.middleware("http")(_vault_ctx_mw)
 @app.middleware("http")
 async def _origin_guard_mw(request: Request, call_next):
     """Contrôle d'origine (CSRF) sur les requêtes qui modifient (POST/PUT/PATCH/
-    DELETE) : si l'en-tête Origin est présent et ne correspond pas à l'hôte de
-    la requête → 403. Origin absent → laisser passer (extensions navigateur,
-    clients à jeton Bearer). Authorization: Bearer → hors périmètre (pas de
-    cookie de session, donc pas de CSRF)."""
+    DELETE). Authorization: Bearer → hors périmètre (pas de cookie de session,
+    donc pas de CSRF). Sinon :
+    - Origin présent : origine complète (schéma, hôte, port) comparée à
+      l'en-tête Host via security.origin_allowed, ou listée dans
+      TRUSTED_ORIGINS ; sinon 403.
+    - Origin absent : tout navigateur récent envoie Sec-Fetch-Site ; une
+      valeur autre que same-origin/none (requête venue d'un autre site) → 403.
+      Sans aucun des deux (curl, scripts, vieux navigateurs) → laissé passer,
+      SameSite=Lax couvrant le cas navigateur."""
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
-        origin = request.headers.get("origin")
         auth = request.headers.get("authorization", "")
-        if origin and not auth.lower().startswith("bearer "):
-            host = (request.headers.get("host") or "").lower()
-            origin_host = origin.split("://", 1)[1].split("/", 1)[0].lower() if "://" in origin else origin.lower()
-            if origin_host != host:
+        if not auth.lower().startswith("bearer "):
+            origin = request.headers.get("origin")
+            if origin is not None:
+                ok = security.origin_allowed(
+                    origin, request.headers.get("host") or "",
+                    trusted=config.TRUSTED_ORIGINS, require_https=config.COOKIE_SECURE,
+                )
+            else:
+                ok = request.headers.get("sec-fetch-site", "same-origin").lower() in ("same-origin", "none")
+            if not ok:
                 return JSONResponse({"detail": "Origine non autorisée"}, status_code=403)
     return await call_next(request)
 

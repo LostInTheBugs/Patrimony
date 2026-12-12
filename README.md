@@ -106,7 +106,10 @@ class, multi-year history) is hosted for review:
 | `PORT` | `8020` | HTTP port |
 | `ADMIN_USER` | `admin` | Login username (seeded on first boot) |
 | `ADMIN_PASSWORD` | — (LAN) / `change-me` (démo) | Mot de passe admin (obligatoire sur LAN, requis au premier lancement) — le serveur refuse de démarrer avec `change-me` hors démo |
-| `COOKIE_SECURE` | `0` | Set to `1` behind HTTPS |
+| `COOKIE_SECURE` | `0` | Set to `1` behind HTTPS (CSRF check then also requires an `https://` Origin) |
+| `TRUSTED_ORIGINS` | — | Extra full origins accepted by the CSRF check, comma-separated (only needed when a reverse proxy rewrites `Host`) |
+| `BIND_ADDR` | `0.0.0.0` | LAN compose: address the port is published on (`127.0.0.1` = this machine only) |
+| `PAT_HOSTNAME` / `HTTPS_PORT` | `localhost` / `8443` | LAN HTTPS overlay (`docker-compose.lan-https.yml`): name or IP used to open the app, and published HTTPS port |
 | `SEED_DEMO` | `0` | `1` = insert demo assets (empty DB only) |
 | `DATA_DIR` | `./data` | SQLite data directory |
 | `VAULT_IDLE_MIN` | `30` | Auto-lock open vaults after N idle minutes (`0` = never) |
@@ -119,8 +122,14 @@ class, multi-year history) is hosted for review:
 | `PAT_UPDATE_CHECK` | `1` | `0` disables the background update check (GitHub Releases) |
 | `PAT_UPDATE_MODE` | auto | `server` (Docker: the admin can request the update) or `desktop` (notify only); auto-detected |
 | `PAT_UPDATE_REPO` | `LostInTheBugs/Patrimony` | Repository whose releases are checked |
-| `PAT_COMPOSE_FILE` | `docker-compose.yml` | Read from `.env` by the host updater: compose file to rebuild (e.g. `docker-compose.lan.yml`) |
+| `PAT_COMPOSE_FILE` | `docker-compose.yml` | Read from `.env` by the host updater: compose file(s) to rebuild, `:`-separated (e.g. `docker-compose.lan.yml:docker-compose.lan-https.yml`) |
+| `PAT_RELEASE_BRANCH` | `main` | Host updater: a tag is applied only if it is on `origin/<branch>` |
+| `PAT_ALLOW_DOWNGRADE` | `0` | Host updater: `1` allows going back to an older version |
+| `PAT_REQUIRE_SIGNED_TAG` | `0` | Host updater: `1` requires `git verify-tag` to pass |
+| `PAT_AUTO_ROLLBACK` | `1` | Host updater: `0` disables the automatic rollback after a failed update |
 
+> ⚠️ **Transport** : `docker-compose.lan.yml` seul sert l'application en HTTP clair : mot de passe et cookie de session circulent en clair sur le réseau. Pour un accès depuis d'autres machines, ajoutez la surcouche HTTPS (`docker compose -f docker-compose.lan.yml -f docker-compose.lan-https.yml up -d --build`, Caddy avec certificat local, `COOKIE_SECURE=1`) ; pour un usage sur la seule machine hôte, `BIND_ADDR=127.0.0.1`.
+>
 > ⚠️ **Security** : sur LAN, `ADMIN_USER` et `ADMIN_PASSWORD` doivent être fournis via `.env` (jamais de valeur par défaut). Le serveur refuse de démarrer avec `change-me` sur une première installation. Sur la démo cloud (`docker-compose.yml`), `ADMIN_PASSWORD=change-me` est intentional — données fictives uniquement. Ne jamais exposer sur internet sans mots de passe forts et HTTPS. Les coffres des membres protégés sont chiffrés au repos ; l'instance démo ne contient que des données fictives.
 >
 > ⚠️ **Single process**: encrypted vaults (open DB + key) live in the
@@ -182,12 +191,26 @@ sudo systemctl daemon-reload && sudo systemctl enable --now patrimony-update.tim
 ```
 
 Every minute, `deploy/apply-update.py` looks for a request. When it finds one, it
-checks the free disk space (1.5 GB, `PAT_MIN_FREE_GB` in `.env`), backs up
-`data/app.db` with SQLite's backup API to `data/backups/` (last 10 kept), checks
-out the release tag, rebuilds with `docker compose -f $PAT_COMPOSE_FILE up -d --build`
-and waits until `/api/version` reports the new version. The result shows up in
-the app. There is no automatic rollback: on failure, restore the backup named in
-the result. Dry run: `sudo python3 deploy/apply-update.py --dry-run`.
+refuses any version that is not newer than the installed one (`PAT_ALLOW_DOWNGRADE=1`
+to force) or whose tag is not on `origin/main` (`PAT_RELEASE_BRANCH`), checks the
+free disk space (1.5 GB, `PAT_MIN_FREE_GB` in `.env`), optionally the tag signature
+(`PAT_REQUIRE_SIGNED_TAG=1`), backs up `data/app.db` with SQLite's backup API to
+`data/backups/` (last 10 kept), checks out the release tag, rebuilds with
+`docker compose -f $PAT_COMPOSE_FILE up -d --build` and waits until `/api/version`
+reports the new version. The result shows up in the app.
+
+If that fails, it rolls back automatically (`PAT_AUTO_ROLLBACK=0` to disable): when
+the old version is still serving (failed build), it only moves the repository back
+to the old tag; otherwise it stops the container, restores the backup, checks out
+the old tag, rebuilds and waits for the old version. If the rollback itself fails,
+the result says so and names the backup to restore by hand.
+Dry run: `sudo python3 deploy/apply-update.py --dry-run`.
+
+The service runs as root on purpose: driving Docker needs root or the `docker`
+group, which is root-equivalent, so a dedicated account would not isolate it. git
+runs as the repository owner, and the unit enables systemd sandboxing
+(`ProtectSystem=full`, `PrivateTmp`, kernel protections). After updating the unit
+file, copy it again to `/etc/systemd/system/` and run `systemctl daemon-reload`.
 
 The restart locks every open vault (keys live in memory only): members unlock
 them again; no data is lost.

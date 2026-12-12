@@ -168,3 +168,67 @@ def test_legacy_hash_rehashed_on_login():
     c3 = TestClient(app.app)
     r3 = c3.post("/api/auth/login", json={"username": "p2-legacy-user", "password": "***" + "-wrong"})
     assert r3.status_code == 401
+
+
+# ------------------------------------------------- origine complète (audit 2026-12)
+
+@pytest.mark.parametrize("origin,host,ok", [
+    ("http://testserver", "testserver", True),
+    ("https://testserver", "testserver", True),
+    ("https://pat.lan:443", "pat.lan", True),
+    ("http://192.168.10.195:8020", "192.168.10.195:8020", True),
+    ("http://[::1]:8020", "[::1]:8020", True),
+    ("HTTP://TestServer", "testserver", True),
+    ("http://testserver:8020", "testserver", False),      # port différent
+    ("http://testserver", "testserver:8020", False),
+    ("http://testserver.evil.example", "testserver", False),
+    ("http://evil.example", "testserver", False),
+    ("null", "testserver", False),
+    ("file://testserver", "testserver", False),            # schéma refusé
+    ("http://user@testserver", "testserver", False),       # userinfo
+    ("http://testserver/x", "testserver", False),           # chemin
+    ("testserver", "testserver", False),                    # pas une origine
+    ("http://testserver", "testserver/api/accounts?", False),  # Host malformé
+    ("http://testserver", "", False),
+])
+def test_origin_allowed_parser(origin, host, ok):
+    assert security.origin_allowed(origin, host) is ok
+
+
+def test_origin_allowed_requires_https_behind_tls_and_trusted_list():
+    assert not security.origin_allowed("http://pat.lan", "pat.lan", require_https=True)
+    assert security.origin_allowed("https://pat.lan", "pat.lan", require_https=True)
+    # reverse proxy qui réécrit Host : origine explicitement de confiance
+    assert security.origin_allowed("https://pat.example", "patrimony:8020",
+                                   trusted=["https://pat.example"])
+    assert not security.origin_allowed("https://other.example", "patrimony:8020",
+                                       trusted=["https://pat.example"])
+
+
+def test_mutation_foreign_port_rejected():
+    c = TestClient(app.app)
+    _login(c, *ADMIN)
+    r = c.post("/api/refresh-prices", json={}, headers={"Origin": "http://testserver:9999"})
+    assert r.status_code == 403
+
+
+def test_mutation_without_origin_cross_site_fetch_metadata_rejected():
+    c = TestClient(app.app)
+    _login(c, *ADMIN)
+    r = c.post("/api/refresh-prices", json={}, headers={"Sec-Fetch-Site": "cross-site"})
+    assert r.status_code == 403
+    r = c.post("/api/auth/logout", headers={"Sec-Fetch-Site": "same-origin"})
+    assert r.status_code != 403
+    _login(c, *ADMIN)
+
+
+def test_no_text_interpolated_in_inline_handlers():
+    """Aucun gestionnaire inline ne reçoit une chaîne concaténée (nom,
+    fichier, URL) : &#39; serait décodé avant l'exécution du JS. Seuls les
+    identifiants numériques restent tolérés ; le texte passe par act()."""
+    import re
+    from pathlib import Path
+    html = (Path(__file__).resolve().parent.parent / "public" / "index.html").read_text(encoding="utf-8")
+    bad = re.findall(r"""on[a-z]+="[^"]*\\''\s*\+""", html)
+    assert bad == [], bad[:3]
+    assert "act('famDelete'" in html and "DATA_ACTIONS" in html

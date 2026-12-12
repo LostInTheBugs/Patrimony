@@ -115,3 +115,116 @@ def test_espace_insuffisant_refuse_avant_tout_changement(tmp_path):
     # mais aucune commande docker n'est journalisée comme exécutée).
     assert "exécute : git checkout" not in journal
     assert "exécute : docker" not in journal
+
+# ------------------------------------------------- audit 2026-12 : garde-fous et retour arrière
+
+def test_cle_version_ordonne_les_corrections():
+    mod = _module()
+    assert mod.cle_version("2026.12.002") > mod.cle_version("2026.12.001-c3")
+    assert mod.cle_version("2026.12.001-c1") > mod.cle_version("2026.12.001")
+    assert mod.cle_version("2027.01.001") > mod.cle_version("2026.12.999")
+
+
+def _app_avec_origin(tmp_path, tags, version_fichier):
+    app = _app(tmp_path)
+    (app / "VERSION").write_text(version_fichier + "\n", encoding="utf-8")
+    subprocess.run(["git", "add", "VERSION"], cwd=app, check=True)
+    subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "v"], cwd=app, check=True)
+    subprocess.run(["git", "branch", "-M", "main"], cwd=app, check=True)
+    for t in tags:
+        subprocess.run(["git", "tag", t], cwd=app, check=True)
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "clone", "--bare", "-q", str(app), str(origin)], check=True)
+    subprocess.run(["git", "remote", "add", "origin", str(origin)], cwd=app, check=True)
+    return app, origin
+
+
+def _run_reel(app, version):
+    (app / "data" / "updates" / "update-request.json").write_text(
+        json.dumps({"version": version, "by": "x"}), encoding="utf-8")
+    res = subprocess.run([sys.executable, "deploy/apply-update.py"], cwd=app, capture_output=True, text=True)
+    status = json.loads((app / "data" / "updates" / "update-applier.json").read_text(encoding="utf-8"))
+    journal = (app / "data" / "updates" / "update.log").read_text(encoding="utf-8")
+    return res, status, journal
+
+
+def test_retour_a_une_version_plus_ancienne_refuse(tmp_path):
+    app, _ = _app_avec_origin(tmp_path, ["2026.12.001"], "2026.12.002")
+    res, status, journal = _run_reel(app, "2026.12.001")
+    assert res.returncode == 1 and "pas plus récente" in status["result"]
+    assert "exécute : git checkout" not in journal and "exécute : docker" not in journal
+
+
+def test_tag_hors_branche_de_release_refuse(tmp_path):
+    app, origin = _app_avec_origin(tmp_path, [], "2026.12.001")
+    # tag poussé depuis une branche de travail, jamais fusionnée dans main
+    subprocess.run(["git", "checkout", "-q", "-b", "piege"], cwd=app, check=True)
+    subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q",
+                    "--allow-empty", "-m", "hors main"], cwd=app, check=True)
+    subprocess.run(["git", "tag", "2026.12.009"], cwd=app, check=True)
+    subprocess.run(["git", "push", "-q", str(origin), "2026.12.009"], cwd=app, check=True)
+    subprocess.run(["git", "checkout", "-q", "main"], cwd=app, check=True)
+    subprocess.run(["git", "tag", "-d", "2026.12.009"], cwd=app, check=True, capture_output=True)
+    (app / ".env").write_text("PAT_MIN_FREE_GB=0\n", encoding="utf-8")
+    res, status, journal = _run_reel(app, "2026.12.009")
+    assert res.returncode == 1 and "pas publié sur origin/main" in status["result"], status
+    assert "exécute : git checkout" not in journal and "exécute : docker" not in journal
+
+
+def _mod_isole(tmp_path, monkeypatch, servie):
+    mod = _module()
+    for k, v in {"DB": tmp_path / "app.db", "LOG": tmp_path / "u.log", "ENV": tmp_path / ".env",
+                 "DRY": False}.items():
+        monkeypatch.setattr(mod, k, v)
+    cmds = []
+    monkeypatch.setattr(mod, "run", lambda cmd, as_owner=False, capture=False: cmds.append(" ".join(cmd)) or "")
+    monkeypatch.setattr(mod, "sonde", lambda: (True, servie))
+    monkeypatch.setattr(mod, "wait_version", lambda v: cmds.append("attend " + v))
+    return mod, cmds
+
+
+def test_retour_arriere_ancienne_version_encore_en_service(tmp_path, monkeypatch):
+    mod, cmds = _mod_isole(tmp_path, monkeypatch, servie="2026.12.001")
+    r = mod.retour_arriere("2026.12.001", str(tmp_path / "dump.db"))
+    assert "restée en service" in r
+    assert cmds == ["git checkout --quiet 2026.12.001"]          # ni arrêt, ni restauration
+
+
+def test_retour_arriere_complet_restaure_la_base(tmp_path, monkeypatch):
+    mod, cmds = _mod_isole(tmp_path, monkeypatch, servie="2026.12.002")
+    dump = tmp_path / "dump.db"
+    c = sqlite3.connect(dump); c.execute("CREATE TABLE t(v)"); c.execute("INSERT INTO t VALUES ('avant')"); c.commit(); c.close()
+    c = sqlite3.connect(tmp_path / "app.db"); c.execute("CREATE TABLE t(v)"); c.execute("INSERT INTO t VALUES ('migrée')"); c.commit(); c.close()
+    r = mod.retour_arriere("2026.12.001", str(dump))
+    assert "base restaurée" in r
+    assert cmds[0].endswith("stop patrimony")
+    assert cmds[1] == "git checkout --quiet 2026.12.001"
+    assert cmds[2].endswith("up -d --build") and cmds[3] == "attend 2026.12.001"
+    c = sqlite3.connect(tmp_path / "app.db")
+    assert c.execute("SELECT v FROM t").fetchall() == [("avant",)]
+    c.close()
+
+
+def test_retour_arriere_en_echec_ne_leve_pas(tmp_path, monkeypatch):
+    mod, _ = _mod_isole(tmp_path, monkeypatch, servie="")
+    def boom(cmd, as_owner=False, capture=False):
+        raise RuntimeError("docker absent")
+    monkeypatch.setattr(mod, "run", boom)
+    r = mod.retour_arriere("2026.12.001", "/x/dump.db")
+    assert "restauration manuelle" in r and "/x/dump.db" in r
+
+
+def test_menage_ne_vide_plus_tout_le_cache_de_build():
+    src = SCRIPT.read_text(encoding="utf-8")
+    assert '"prune", "-af"' not in src and "until=168h" in src
+
+
+def test_compose_plusieurs_fichiers(tmp_path, monkeypatch):
+    mod = _module()
+    env = tmp_path / ".env"
+    env.write_text("PAT_COMPOSE_FILE=docker-compose.lan.yml:docker-compose.lan-https.yml\n", encoding="utf-8")
+    monkeypatch.setattr(mod, "ENV", env)
+    assert mod.compose("up", "-d") == ["docker", "compose", "-f", "docker-compose.lan.yml",
+                                      "-f", "docker-compose.lan-https.yml", "up", "-d"]
+    env.write_text("", encoding="utf-8")
+    assert mod.compose("ps") == ["docker", "compose", "-f", "docker-compose.yml", "ps"]

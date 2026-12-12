@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi import FastAPI, Request, Response
 from datetime import date, datetime, timedelta, timezone
 import hashlib
+from urllib.parse import urlsplit
 import secrets
 import sqlite3
 import threading
@@ -77,6 +78,60 @@ def _mk_session(conn: sqlite3.Connection, username: str) -> str:
     return token
 
 
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _split_host(host: str, default_port: int) -> tuple[str, int] | None:
+    """« h » / « h:p » / « [v6]:p » → (h, p). None si l'autorité est malformée
+    (caractères de chemin, userinfo, port non numérique…)."""
+    if not host or any(ch in host for ch in "/?#@\\ \t"):
+        return None
+    try:
+        u = urlsplit("//" + host)
+        port = u.port
+    except ValueError:
+        return None
+    if not u.hostname:
+        return None
+    return u.hostname.lower(), (port if port is not None else default_port)
+
+
+def origin_allowed(origin: str, host: str, *, trusted=(), require_https=False) -> bool:
+    """Contrôle CSRF : l'en-tête Origin désigne-t-il ce serveur ?
+
+    Origine complète comparée par un parseur d'URL : schéma http/https
+    uniquement (https exigé quand COOKIE_SECURE=1, c.-à-d. derrière TLS),
+    hôte ET port (port par défaut du schéma si absent) identiques à ceux de
+    l'en-tête Host. « null », chemins, userinfo → refus. TRUSTED_ORIGINS
+    permet d'ajouter des origines exactes (reverse proxy qui réécrit Host)."""
+    o = (origin or "").strip().lower()
+    if o in trusted:
+        return True
+    try:
+        u = urlsplit(o)
+    except ValueError:
+        return False
+    if u.scheme not in _DEFAULT_PORTS or u.path not in ("", "/") or u.query or u.fragment:
+        return False
+    if require_https and u.scheme != "https":
+        return False
+    default = _DEFAULT_PORTS[u.scheme]
+    o_auth = _split_host(u.netloc, default)
+    h_auth = _split_host((host or "").strip(), default)
+    return o_auth is not None and h_auth is not None and o_auth == h_auth
+
+
+def _routed_path(request: Request) -> str:
+    """Chemin réellement routé, pour les décisions de portée des jetons.
+
+    Ne JAMAIS utiliser request.url.path ici : request.url est reconstruit à
+    partir de l'en-tête Host, et un Host malformé (« h/api/accounts? ») y
+    injecte un faux chemin alors que le routeur exécute le vrai
+    (GHSA-86qp-5c8j-p5mr / CVE-2026-48710). scope["path"] est la cible de la
+    ligne de requête, celle que le routeur utilise."""
+    return request.scope.get("path", "")
+
+
 def _me(request: Request) -> sqlite3.Row | None:
     token = request.cookies.get(COOKIE)
     if token:
@@ -110,7 +165,7 @@ def _me(request: Request) -> sqlite3.Row | None:
             # /api/auth/me). Réduit le jeton de « clé du coffre-fort » à
             # « clé de la boîte aux lettres ».
             if row is not None and row["token_scope"] == "capture":
-                p = request.url.path
+                p = _routed_path(request)
                 allowed = (
                     request.method == "GET" and p == "/api/accounts"
                 ) or (
@@ -124,7 +179,7 @@ def _me(request: Request) -> sqlite3.Row | None:
             # Portée 'crowdfund' (extension de capture Bricks/LPB) : SEULEMENT
             # l'ingestion des captures du module et la lecture du rapport.
             if row is not None and row["token_scope"] == "crowdfund":
-                p = request.url.path
+                p = _routed_path(request)
                 allowed = (
                     request.method == "POST" and p == "/api/cf/sync/ingest"
                 ) or (

@@ -1886,6 +1886,19 @@ const ymLabel = ym => new Date(ym+'-01T12:00:00').toLocaleDateString(locale(),{m
 const CLS_KEY = {immobilier:'Immo', crowdfunding:'Crowd'};
 const clsLabel = k => t('cls'+(CLS_KEY[k]||k[0].toUpperCase()+k.slice(1)));
 const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Actions déléguées (audit 2026-12) : aucun texte (nom, fichier, URL) n'est
+// interpolé dans un onclick, car le navigateur décode &#39; AVANT d'exécuter
+// le JS. Les arguments voyagent en JSON dans data-args (donnée inerte) et un
+// écouteur unique appelle la fonction, choisie dans une liste fermée.
+const DATA_ACTIONS = new Set(['famDelete','openMemberView','famResetModal','famResetDo','doImportEnc','cfPerfModal','cfPerfSave','estItemModal','estItemSave','openExternal']);
+const act = (fn, ...args) => 'data-act="'+fn+'" data-args="'+esc(JSON.stringify(args))+'"';
+document.addEventListener('click', e => {
+  const el = e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!el || el.disabled || !DATA_ACTIONS.has(el.dataset.act)) return;
+  e.preventDefault();
+  window[el.dataset.act](...JSON.parse(el.dataset.args || '[]'));
+});
+function openExternal(url) { if (/^https:\/\//i.test(String(url))) window.open(url, '_blank', 'noopener'); }
 function setLang(l) {
   if (!I18N[l]) return;
   LANG = l;
@@ -3685,10 +3698,10 @@ function renderFamily() {
     const total = prot ? '<span class="muted" title="'+esc(t('famProtOnly'))+'">'+esc(t('famNoTotal'))+'</span>'
       : (x.totals && x.totals.total_value != null ? monShort(x.totals.total_value) : '—');
     const actions = prot
-      ? '<button class="btn small danger" title="'+esc(t('famDelete'))+'" onclick="famDelete(\''+x.username+'\', \''+x.mode+'\', \''+esc(x.display_name||x.username).replace(/'/g,"\'")+'\')">🗑️</button>'
-      : '<button class="btn small" title="'+esc(tF('mbSee',{name:esc(x.display_name||x.username)}))+'" onclick="openMemberView(\''+x.username+'\', \''+esc(x.display_name||x.username).replace(/'/g,"\'")+'\')">👁</button>'+
-        '<button class="btn small" title="'+esc(t('famReset'))+'" onclick="famResetModal(\''+x.username+'\', \''+esc(x.display_name||x.username).replace(/'/g,"\'")+'\')">🔑</button>'+
-        '<button class="btn small danger" title="'+esc(t('famDelete'))+'" onclick="famDelete(\''+x.username+'\', \''+x.mode+'\', \''+esc(x.display_name||x.username).replace(/'/g,"\'")+'\')">🗑️</button>';
+      ? '<button class="btn small danger" title="'+esc(t('famDelete'))+'" '+act('famDelete', x.username, x.mode, x.display_name||x.username)+'>🗑️</button>'
+      : '<button class="btn small" title="'+esc(tF('mbSee',{name:esc(x.display_name||x.username)}))+'" '+act('openMemberView', x.username, x.display_name||x.username)+'>👁</button>'+
+        '<button class="btn small" title="'+esc(t('famReset'))+'" '+act('famResetModal', x.username, x.display_name||x.username)+'>🔑</button>'+
+        '<button class="btn small danger" title="'+esc(t('famDelete'))+'" '+act('famDelete', x.username, x.mode, x.display_name||x.username)+'>🗑️</button>';
     return '<tr>'+
       '<td><div class="mrow"><span class="aname">'+esc(x.display_name||x.username)+'</span>'+badge+'</div>'+
       '<div class="ainst">'+esc(x.username)+(x.is_self?' '+esc(t('famYou')):'')+'</div></td>'+
@@ -3742,7 +3755,7 @@ function famResetModal(username, display) {
     '<label>'+esc(t('famNewPwd'))+'</label><input id="frP" type="password" autocomplete="new-password" style="width:100%">'+
     '<div class="modal-actions">'+
       '<button class="btn ghost" onclick="closeModal()">'+esc(t('cancel'))+'</button>'+
-      '<button class="btn primary" onclick="famResetDo(\''+username+'\')">'+esc(t('famResetBtn'))+'</button>'+
+      '<button class="btn primary" '+act('famResetDo', username)+'>'+esc(t('famResetBtn'))+'</button>'+
     '</div>'
   );
 }
@@ -3816,7 +3829,7 @@ async function importEnc(input) {
     '<label>'+esc(t('encPwd'))+'</label><input id="enP1" type="password" style="width:100%">'+
     '<div class="modal-actions">'+
       '<button class="btn ghost" onclick="closeModal()">'+esc(t('cancel'))+'</button>'+
-      '<button class="btn primary" onclick="doImportEnc(\''+file.name+'\')">🔐 '+esc(t('encGo'))+'</button></div>'
+      '<button class="btn primary" '+act('doImportEnc', file.name)+'>🔐 '+esc(t('encGo'))+'</button></div>'
   );
   window.__encPayload = text;
 }
@@ -4037,7 +4050,7 @@ function openUpdModal() {
     const dis = UPD.request ? ' disabled' : '';
     h += '<button class="btn primary" onclick="updApply()"'+dis+'>'+tF('updApplyBtn', {v: esc(UPD.latest.version)})+'</button>';
   } else {
-    h += '<button class="btn primary" onclick="window.open(\''+esc(UPD.latest.url)+'\', \'_blank\', \'noopener\')">'+t('updDownload')+'</button>';
+    h += '<button class="btn primary" '+act('openExternal', UPD.latest.url)+'>'+t('updDownload')+'</button>';
   }
   h += ' <button class="btn" onclick="closeModal()">'+t('cancel')+'</button>';
   openModal(h, true);
@@ -4456,7 +4469,7 @@ async function cfLoadPerf() {
       '<td class="num" style="color:'+(p.gain >= 0 ? '#3fb950' : '#f85149')+'">'+(p.gain == null ? '—' : (p.gain >= 0 ? '+' : '−')+fmt(Math.abs(p.gain)))+'</td>'+
       '<td class="num">'+(p.annual_pct != null ? pctTxt(p.annual_pct) : '—')+'</td>'+
       '<td class="num cf-est">'+(p.start_date ? fmtDate(p.start_date) : '—')+'</td>'+
-      '<td><button class="btn small" onclick="cfPerfModal(\''+p.platform+'\')">✏️</button></td>'+
+      '<td><button class="btn small" '+act('cfPerfModal', p.platform)+'>✏️</button></td>'+
     '</tr>').join('');
   $('crowdPerfWrap').innerHTML =
     '<div class="tablewrap"><table><thead><tr>'+
@@ -4486,7 +4499,7 @@ function cfPerfModal(platform) {
       '<input id="cfPerfVal" type="number" step="0.01" min="0" value="'+(p.invested_value || '')+'"'+valDisabled+' style="width:100%">'+
     '<div class="modal-actions">'+
       '<button class="btn ghost" onclick="closeModal()">'+esc(t('cancel'))+'</button>'+
-      '<button class="btn primary" onclick="cfPerfSave(\''+platform+'\')">'+esc(t('save'))+'</button>'+
+      '<button class="btn primary" '+act('cfPerfSave', platform)+'>'+esc(t('save'))+'</button>'+
     '</div>'
   );
 }
@@ -5519,7 +5532,7 @@ function estTcoRender() {
       (it.id == null
         ? '<button class="btn primary est-admin" onclick="estEnsureFiche(' + it.account_id + ')">➕ ' + esc(t('estFicheImmo')) + '</button>'
         : '<button class="btn primary est-admin" onclick="estImputeModal(' + it.id + ')">🧾 ' + esc(t('estImpute')) + '</button>' +
-          '<button class="btn est-admin" title="' + esc(t('estEdit')) + '" onclick="estItemModal(\'' + it.kind + '\',' + (it.account_id == null ? 'null' : it.account_id) + ',' + it.id + ')">✏️</button>' +
+          '<button class="btn est-admin" title="' + esc(t('estEdit')) + '" ' + act('estItemModal', it.kind, it.account_id == null ? null : it.account_id, it.id) + '>✏️</button>' +
           '<button class="btn small danger est-admin" title="' + esc(t('actDelTitle')) + '" onclick="estItemDel(' + it.id + ')">🗑</button>') +
       '</div>' : '';
     return '<div class="panel" style="margin-top:14px">' + hd + info +
@@ -5662,7 +5675,7 @@ async function estItemModal(kind, accId, iid) {
     '<label>' + esc(t('estItemNotes')) + '</label><input id="fINotes" value="' + ((item && item.notes) || '') + '" style="width:100%">' +
     '<div class="modal-actions">' +
       '<button class="btn ghost" onclick="closeModal()">' + esc(t('cancel')) + '</button>' +
-      '<button class="btn primary" onclick="estItemSave(\'' + kind + '\',' + (accId == null ? 'null' : accId) + ',' + (iid || 'null') + ')">' + esc(t('save')) + '</button>' +
+      '<button class="btn primary" ' + act('estItemSave', kind, accId == null ? null : accId, iid || null) + '>' + esc(t('save')) + '</button>' +
     '</div>'
   );
 }

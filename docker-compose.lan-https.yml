@@ -1,0 +1,35 @@
+# Surcouche HTTPS du compose LAN : Caddy termine TLS (certificat émis par sa
+# propre autorité locale, « tls internal ») et relaie vers l'application, qui
+# n'est plus publiée en HTTP. Les cookies passent en Secure (COOKIE_SECURE=1).
+#
+# Usage :
+#   docker compose -f docker-compose.lan.yml -f docker-compose.lan-https.yml up -d --build
+# Dans .env :
+#   PAT_HOSTNAME=192.168.10.195     # nom DNS ou IP par lequel on ouvre l'application
+#   HTTPS_PORT=8443                 # port publié (https://PAT_HOSTNAME:8443)
+#   PAT_COMPOSE_FILE=docker-compose.lan.yml:docker-compose.lan-https.yml
+#
+# Premier accès : le navigateur avertit tant que l'autorité locale de Caddy
+# n'est pas approuvée. Son certificat racine se trouve dans
+#   data/caddy/caddy/pki/authorities/local/root.crt
+# — l'importer une fois sur chaque appareil supprime l'avertissement (et permet
+# l'installation de la PWA).
+services:
+  patrimony:
+    environment:
+      - COOKIE_SECURE=1
+    ports: !reset []
+
+  caddy:
+    image: caddy:2
+    container_name: patrimony-caddy
+    restart: unless-stopped
+    depends_on:
+      - patrimony
+    environment:
+      - PAT_HOSTNAME=${PAT_HOSTNAME:-localhost}
+    volumes:
+      - ./deploy/Caddyfile.lan:/etc/caddy/Caddyfile:ro
+      - ./data/caddy:/data
+    ports:
+      - "${BIND_ADDR:-0.0.0.0}:${HTTPS_PORT:-8443}:443"

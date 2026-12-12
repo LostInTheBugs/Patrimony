@@ -8,11 +8,20 @@ l'applique sur l'hôte, dans cet ordre :
 
   1. valide la version demandée (format de tag) ;
   2. récupère les tags et vérifie que le tag existe ;
-  3. vérifie l'espace disque libre ;
-  4. sauvegarde la base SQLite (sauvegarde à chaud, puis rotation) ;
-  5. se positionne sur le tag puis reconstruit et relance via docker compose ;
-  6. attend que l'API réponde avec la nouvelle version ;
-  7. ménage les images fantômes (best effort).
+  3. refuse un retour à une version plus ancienne (sauf PAT_ALLOW_DOWNGRADE=1) ;
+  4. vérifie l'espace disque libre ;
+  5. vérifie que le tag est publié sur la branche de release (origin/main,
+     ou PAT_RELEASE_BRANCH) et, si PAT_REQUIRE_SIGNED_TAG=1, sa signature ;
+  6. sauvegarde la base SQLite (sauvegarde à chaud, puis rotation) ;
+  7. se positionne sur le tag puis reconstruit et relance via docker compose ;
+  8. attend que l'API réponde avec la nouvelle version ;
+  9. ménage les images fantômes et le cache de build inutilisé (best effort).
+
+En cas d'échec après le redémarrage, retour arrière automatique (désactivable
+par PAT_AUTO_ROLLBACK=0) : si l'ancienne version répond encore, le dépôt est
+simplement remis sur son tag ; sinon le conteneur est arrêté, la base restaurée
+depuis la sauvegarde de l'étape 6, le dépôt remis sur l'ancien tag, puis
+l'ancienne version reconstruite et attendue.
 
 Usage : sudo python3 deploy/apply-update.py [--dry-run]
 """
@@ -110,8 +119,13 @@ def version_installee() -> str:
 
 
 def compose(*args) -> list[str]:
-    """Commande docker compose, avec le fichier de compose indiqué dans le .env (PAT_COMPOSE_FILE)."""
-    return ["docker", "compose", "-f", read_env(ENV).get("PAT_COMPOSE_FILE") or "docker-compose.yml", *args]
+    """Commande docker compose, avec le(s) fichier(s) de compose indiqué(s) dans le .env
+    (PAT_COMPOSE_FILE, séparés par « : » comme COMPOSE_FILE, ex. surcouche HTTPS)."""
+    fichiers = [f for f in (read_env(ENV).get("PAT_COMPOSE_FILE") or "docker-compose.yml").split(":") if f]
+    cmd = ["docker", "compose"]
+    for f in fichiers:
+        cmd += ["-f", f]
+    return cmd + list(args)
 
 
 def verifier_espace(env: dict) -> None:
@@ -152,27 +166,97 @@ def backup() -> str:
     return str(cible)
 
 
+_PROBE = ("import json,os,urllib.request;"
+          "print(json.load(urllib.request.urlopen('http://127.0.0.1:%s/api/version' % os.environ.get('PORT','8020')))['version'])")
+
+
+def sonde() -> tuple[bool, str]:
+    """Une interrogation de l'API du conteneur : (réponse valide, version ou erreur)."""
+    res = subprocess.run(compose("exec", "-T", "patrimony", "python", "-c", _PROBE),
+                         cwd=APP_DIR, capture_output=True, text=True)
+    return res.returncode == 0, (res.stdout or res.stderr).strip()[-200:]
+
+
 def wait_version(version: str) -> None:
     """Attend que l'API du conteneur réponde avec la version demandée."""
     if DRY:
         return
-    probe = ("import json,os,urllib.request;"
-             "print(json.load(urllib.request.urlopen('http://127.0.0.1:%s/api/version' % os.environ.get('PORT','8020')))['version'])")
     deadline = time.time() + HEALTH_TIMEOUT_S
     last = ""
     while time.time() < deadline:
-        res = subprocess.run(compose("exec", "-T", "patrimony", "python", "-c", probe),
-                             cwd=APP_DIR, capture_output=True, text=True)
-        last = (res.stdout or res.stderr).strip()[-200:]
-        if res.returncode == 0 and last == version:
+        ok, last = sonde()
+        if ok and last == version:
             return
         time.sleep(5)
     raise RuntimeError(f"l'API ne répond pas en {version} après {HEALTH_TIMEOUT_S} s (dernière réponse : {last!r})")
 
 
+def cle_version(v: str) -> tuple:
+    """« 2026.12.002-c1 » → (2026, 12, 2, 1) : ordre des versions du projet."""
+    base, _, corr = v.partition("-c")
+    a, m, n = (int(x) for x in base.split("."))
+    return a, m, n, int(corr or 0)
+
+
+def verifier_publication(version: str, env: dict) -> None:
+    """Le tag doit être publié sur la branche de release : un tag poussé ailleurs
+    (branche de travail, fork) n'est jamais appliqué. Signature en option."""
+    branche = env.get("PAT_RELEASE_BRANCH") or "main"
+    if DRY:
+        log(f"(dry-run) contrôle : {version} contenu dans origin/{branche}")
+    else:
+        res = subprocess.run(["git", "merge-base", "--is-ancestor", f"refs/tags/{version}",
+                              f"refs/remotes/origin/{branche}"], cwd=APP_DIR, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"le tag {version} n'est pas publié sur origin/{branche} — mise à jour refusée")
+    if env.get("PAT_REQUIRE_SIGNED_TAG") == "1":
+        run(["git", "verify-tag", version], as_owner=True, capture=True)
+        log(f"signature du tag {version} vérifiée")
+
+
+def restaurer_base(dump: str) -> None:
+    """Restaure la sauvegarde (API de sauvegarde SQLite, compatible WAL), conteneur arrêté."""
+    src = sqlite3.connect(dump)
+    try:
+        dst = sqlite3.connect(DB)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+    finally:
+        src.close()
+    log(f"base restaurée depuis {dump}")
+
+
+def retour_arriere(avant: str, dump: str) -> str:
+    """Revient sur `avant` après un échec survenu une fois le redémarrage lancé.
+    Renvoie un résumé pour le statut ; ne lève jamais."""
+    try:
+        ok, servie = sonde()
+        if ok and servie == avant:
+            # La reconstruction a échoué avant de remplacer le conteneur : l'ancienne
+            # version tourne toujours sur la base en service. On ne touche pas aux données.
+            run(["git", "checkout", "--quiet", avant], as_owner=True)
+            log(f"retour arrière : {avant} toujours en service, dépôt remis sur {avant}")
+            return f"retour à {avant} ok (ancienne version restée en service)"
+        run(compose("stop", "patrimony"))
+        if dump:
+            restaurer_base(dump)
+        run(["git", "checkout", "--quiet", avant], as_owner=True)
+        run(compose("up", "-d", "--build"))
+        wait_version(avant)
+        log(f"retour arrière : {avant} relancée")
+        return f"retour à {avant} ok (base restaurée)"
+    except Exception as exc:  # noqa: BLE001
+        log(f"RETOUR ARRIÈRE EN ÉCHEC : {exc} — restauration manuelle nécessaire (sauvegarde : {dump})")
+        return f"retour arrière en échec, restauration manuelle (sauvegarde : {dump})"
+
+
 def menage_docker() -> None:
-    """Après un succès : ne pas laisser grossir le disque à chaque version (best effort)."""
-    for cmd in (["docker", "builder", "prune", "-af"], ["docker", "image", "prune", "-f"]):
+    """Après un succès : ne pas laisser grossir le disque à chaque version (best effort).
+    Cache de build : seulement ce qui n'a pas servi depuis 7 jours (pas -a sur tout
+    l'hôte, qui viderait aussi le cache des autres projets)."""
+    for cmd in (["docker", "builder", "prune", "-f", "--filter", "until=168h"], ["docker", "image", "prune", "-f"]):
         try:
             run(cmd)
         except Exception as exc:  # noqa: BLE001 — le ménage n'invalide jamais la mise à jour
@@ -207,7 +291,12 @@ def main() -> int:
     try:
         run(["git", "fetch", "--tags", "--quiet", "origin"], as_owner=True)
         run(["git", "rev-parse", "--verify", f"refs/tags/{version}"], as_owner=True, capture=True)
-        verifier_espace(read_env(ENV))
+        env = read_env(ENV)
+        if avant and VERSION_RE.match(avant) and cle_version(version) <= cle_version(avant) \
+                and env.get("PAT_ALLOW_DOWNGRADE") != "1":
+            raise RuntimeError(f"{version} n'est pas plus récente que {avant} (PAT_ALLOW_DOWNGRADE=1 pour forcer)")
+        verifier_espace(env)
+        verifier_publication(version, env)
         dump = backup()
         run(["git", "checkout", "--quiet", version], as_owner=True)
         depot_change = True
@@ -216,6 +305,10 @@ def main() -> int:
         wait_version(version)
     except Exception as exc:  # noqa: BLE001 — on note l'échec ; la demande est retirée pour ne pas boucler
         log(f"ÉCHEC : {exc}")
+        suite = ""
+        if redemarre and avant and VERSION_RE.match(avant) and not DRY \
+                and read_env(ENV).get("PAT_AUTO_ROLLBACK", "1") != "0":
+            suite = " — " + retour_arriere(avant, dump)
         if depot_change and not redemarre and avant and VERSION_RE.match(avant) and not DRY:
             # Rien n'a été redémarré : le dépôt revient sur la version en service (sinon la mise à jour
             # suivante prendrait la version demandée pour la version « d'avant »).
@@ -225,7 +318,7 @@ def main() -> int:
             except Exception as exc2:  # noqa: BLE001
                 log(f"dépôt NON remis sur {avant} : {exc2}")
         REQ.unlink(missing_ok=True)
-        status(result=f"échec : {exc}"[:300], running="", backup=dump, at=time.time())
+        status(result=(f"échec : {exc}"[:240] + suite)[:400], running="", backup=dump, at=time.time())
         return 1
     menage_docker()
     log(f"mise à jour {version} appliquée")

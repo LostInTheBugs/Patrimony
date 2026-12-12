@@ -2,6 +2,38 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Security
+
+Fixes from an external audit (ChatGPT, on 2026.12.002), each checked against the
+code first.
+
+- **Token scopes could be bypassed with a malformed `Host` header**
+  (GHSA-86qp-5c8j-p5mr / CVE-2026-48710). The `capture` and `crowdfund` token
+  checks read `request.url.path`, which Starlette ≤ 1.0.0 rebuilds from `Host`:
+  `Host: x/api/accounts?` let a capture token read `/api/tokens` (reproduced,
+  200). The checks now use the routed path (`scope["path"]`), and FastAPI goes
+  from 0.115.6 to 0.168.0 with Starlette pinned to 1.10.0 (fixed in 1.0.1).
+- **CSRF check on the full origin**: scheme, host and port parsed and compared
+  with `Host` (default ports normalised, `https` required when
+  `COOKIE_SECURE=1`, `null`/paths/userinfo refused, optional
+  `TRUSTED_ORIGINS`). Without `Origin`, a browser `Sec-Fetch-Site` other than
+  `same-origin`/`none` is refused.
+- **No text interpolated in inline `onclick` handlers** anymore (member names,
+  file name, update URL, platforms, estate kinds): the browser decodes `&#39;`
+  before running the handler, so a name with a quote broke out of the string.
+  These buttons now use `data-act` attributes and one delegated listener.
+- **LAN transport**: new `docker-compose.lan-https.yml` overlay (Caddy, local
+  certificate, `COOKIE_SECURE=1`, app no longer published in HTTP), and
+  `BIND_ADDR` to publish on `127.0.0.1` only. Default unchanged (`0.0.0.0`) so
+  running installs keep working.
+- **Host updater**: refuses older versions and tags not on `origin/main`,
+  optional signed-tag check, **automatic rollback** (old tag + database backup)
+  when an update fails after restart, systemd sandboxing, `PAT_COMPOSE_FILE`
+  accepts several files, and the build-cache clean-up no longer wipes the whole
+  host cache (`docker builder prune --filter until=168h` instead of `-af`).
+
 ## [2026.12.002] — 2026-12-12
 
 ### Fixed

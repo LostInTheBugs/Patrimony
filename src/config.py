@@ -14,6 +14,10 @@ DB_PATH = DATA_DIR / "app.db"
 PORT = int(os.environ.get("PORT", "8020"))
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "0") == "1"
 SEED_DEMO = os.environ.get("SEED_DEMO", "0") == "1"
+# Origines supplémentaires acceptées par le contrôle CSRF (origines complètes,
+# séparées par des virgules, ex. « https://patrimony.lan,https://pat.example »).
+# Vide par défaut : seule l'origine qui correspond à l'en-tête Host passe.
+TRUSTED_ORIGINS = [o.strip().rstrip("/").lower() for o in os.environ.get("TRUSTED_ORIGINS", "").split(",") if o.strip()]
 VERSION = (BASE_DIR / "VERSION").read_text().strip() if (BASE_DIR / "VERSION").exists() else "0.0.0"
 COOKIE = "pat_session"
 TTL_DAYS = 30
