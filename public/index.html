@@ -1878,7 +1878,9 @@ const fmtShort = v => v==null?'—':(Math.abs(v)>=1e6 ? (v/1e6).toLocaleString(l
 const mon = (v, ccy) => DISCRET ? '•••' : fmt(v, ccy);
 const fmtQty = v => v==null?'—':v.toLocaleString(locale(),{maximumFractionDigits:4});
 const monShort = (v, ccy) => DISCRET ? '•••' : fmtShort(v, ccy);
-const pctTxt = p => DISCRET ? '•••' : (p==null?'—':(p>=0?'+':'')+p.toLocaleString(locale(),{maximumFractionDigits:2})+' %');
+// mode discret : seuls les montants absolus sont masqués (mon/monShort) ; les % restent visibles
+const pctTxt = p => p==null?'—':(p>=0?'+':'')+p.toLocaleString(locale(),{maximumFractionDigits:2})+' %';
+const shareTxt = (v, total) => total ? (100*v/total).toLocaleString(locale(),{maximumFractionDigits:1})+' %' : '—';
 const fmtDate = d => d ? new Date(d+'T12:00:00').toLocaleDateString(locale(),{day:'2-digit',month:'short',year:'numeric'}) : '—';
 const ymLabel = ym => new Date(ym+'-01T12:00:00').toLocaleDateString(locale(),{month:'long', year:'numeric'});
 const CLS_KEY = {immobilier:'Immo', crowdfunding:'Crowd'};
@@ -2242,7 +2244,8 @@ function toggleDiscret() {
   DISCRET = !DISCRET;
   localStorage.setItem('pat_discret', DISCRET?'1':'0');
   updateDiscretBtn();
-  if (!$('app').classList.contains('hidden')) { loadSummary(); loadHistory(); loadAccounts(); loadBench(); loadRev(); }
+  if (!$('app').classList.contains('hidden')) { loadSummary(); loadHistory(); loadAccounts(); loadBench(); loadRev();
+    if (EV) { renderEvAnnual(); renderEvDrivers(); } }
 }
 function updateDiscretBtn() {
   const lbl = DISCRET ? t('discOn') : t('discOff');
@@ -3196,15 +3199,17 @@ function renderEvAnnual() {
     options: {
       responsive: true, maintainAspectRatio: false,
       plugins: { legend: { labels: { color: '#8b949e', font: {size: 10}, boxWidth: 10 } },
-        tooltip: { callbacks: { label: c => ' '+fmt(c.parsed.y) } } },
+        tooltip: { callbacks: { label: c => ' '+c.dataset.label+' : '+(DISCRET
+          ? shareTxt(c.parsed.y, c.chart.data.datasets.reduce((s, d) => s + (d.data[c.dataIndex] || 0), 0))
+          : fmt(c.parsed.y)) } } },
       scales: {
         x: { stacked: true, grid: {display:false}, ticks: {color:'#8b949e', font:{size:10}} },
-        y: { stacked: true, grid: {color:'#1c242f'}, ticks: {color:'#8b949e', font:{size:9}, callback: v => fmt(v)} }
+        y: { stacked: true, grid: {color:'#1c242f'}, ticks: {color:'#8b949e', font:{size:9}, callback: v => DISCRET ? '' : fmt(v)} }
       }
     }
   });
 }
-function evSigned(v) { return (v > 0 ? '+' : '') + fmt(v); }
+function evSigned(v) { return DISCRET ? (v > 0 ? '+' : v < 0 ? '−' : '')+'•••' : (v > 0 ? '+' : '') + fmt(v); }
 function evCell(v, bold) {
   const cls = v > 0 ? 'pos' : (v < 0 ? 'neg' : '');
   return '<span class="'+cls+'"'+(bold?' style="font-weight:700"':'')+'>'+evSigned(v)+'</span>';
@@ -4183,7 +4188,7 @@ function cfDoughV(canvasId, holder, labels, vals, colors) {
   }
   window[holder] = new Chart(ctx, {type:'doughnut', data:{labels, datasets:[{data:vals, backgroundColor:colors, borderWidth:0}]},
     options:{responsive:true, maintainAspectRatio:false, cutout:'68%', plugins:{legend:{display:false},
-      tooltip:{callbacks:{label: c => ' '+c.label+' : ' + (DISCRET ? '•••' : fmt(c.parsed))}}}}});
+      tooltip:{callbacks:{label: c => ' '+c.label+' : ' + (DISCRET ? shareTxt(c.parsed, total) : fmt(c.parsed))}}}}});
 }
 
 /* ---------------- projets : liste + filtres + CRUD ---------------- */
@@ -4619,9 +4624,9 @@ function chDoughDraw(canvasId, holder, legId, items, toolF, legF) {
     data: { labels, datasets: [{ data: vals, backgroundColor: colors, borderWidth: 0 }] },
     options: { responsive: true, maintainAspectRatio: false, cutout: '68%',
       plugins: { legend: { display: false },
-        tooltip: { callbacks: { label: c => ' ' + c.label + ' : ' + (DISCRET ? '•••' : toolF(c.parsed)) } } } } });
+        tooltip: { callbacks: { label: c => ' ' + c.label + ' : ' + (DISCRET ? shareTxt(c.parsed, total) : toolF(c.parsed)) } } } } });
   if (leg) leg.innerHTML = items.map((x, i) =>
-    '<span class="li"><span class="dot" style="background:'+colors[i]+'"></span>'+esc(x.label)+' — '+(DISCRET ? '•••' : legF(x.value))+'</span>').join('');
+    '<span class="li"><span class="dot" style="background:'+colors[i]+'"></span>'+esc(x.label)+' — '+(DISCRET ? shareTxt(x.value, total) : legF(x.value))+'</span>').join('');
 }
 async function chPageLine(canvasId, holder, ids) {
   const d = await api('/api/history?ids=' + ids.join(',') + '&months=120'
@@ -5406,7 +5411,7 @@ function estLocRender() {
     if (p.estimated != null) {
       estB = '<div style="margin:-2px 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
         '<span style="font-size:12px">✨ ' + esc(t('estEstTtl')) + ' : <b>' + mon(p.estimated) + '</b>' +
-        (p.area_m2 && p.price_m2 ? ' <span class="muted" style="font-weight:400">(' + esc(tF('estEstSub', {a: p.area_m2, p: p.price_m2})) + ')</span>' : '') +
+        (!DISCRET && p.area_m2 && p.price_m2 ? ' <span class="muted" style="font-weight:400">(' + esc(tF('estEstSub', {a: p.area_m2, p: p.price_m2})) + ')</span>' : '') +
         '</span>' +
         (!MEMBER
           ? '<button class="btn small ghost est-admin" title="' + esc(t('estApplyHint')) + '" onclick="estApplyEst(' + p.id + ')">' + esc(t('estApply')) + '</button>'
