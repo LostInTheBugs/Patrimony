@@ -220,3 +220,15 @@ def test_mutation_without_origin_cross_site_fetch_metadata_rejected():
     r = c.post("/api/auth/logout", headers={"Sec-Fetch-Site": "same-origin"})
     assert r.status_code != 403
     _login(c, *ADMIN)
+
+
+def test_no_text_interpolated_in_inline_handlers():
+    """Aucun gestionnaire inline ne reçoit une chaîne concaténée (nom,
+    fichier, URL) : &#39; serait décodé avant l'exécution du JS. Seuls les
+    identifiants numériques restent tolérés ; le texte passe par act()."""
+    import re
+    from pathlib import Path
+    html = (Path(__file__).resolve().parent.parent / "public" / "index.html").read_text(encoding="utf-8")
+    bad = re.findall(r"""on[a-z]+="[^"]*\\''\s*\+""", html)
+    assert bad == [], bad[:3]
+    assert "act('famDelete'" in html and "DATA_ACTIONS" in html
