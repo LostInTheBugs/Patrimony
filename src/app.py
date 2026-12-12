@@ -74,7 +74,7 @@ async def _vault_ctx_mw(request: Request, call_next):
     coffre, lui, est posé par _need() dans le contexte du handler.
     Limité aux chemins /api/* : les assets statiques n'ont pas d'état à gérer
     (évite 1-2 requêtes SQL + un rollback par fichier servi)."""
-    if not request.url.path.startswith("/api/"):
+    if not request.scope.get("path", "").startswith("/api/"):
         return await call_next(request)
     resp = await call_next(request)
     token = request.cookies.get(COOKIE)

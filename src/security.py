@@ -77,6 +77,17 @@ def _mk_session(conn: sqlite3.Connection, username: str) -> str:
     return token
 
 
+def _routed_path(request: Request) -> str:
+    """Chemin réellement routé, pour les décisions de portée des jetons.
+
+    Ne JAMAIS utiliser request.url.path ici : request.url est reconstruit à
+    partir de l'en-tête Host, et un Host malformé (« h/api/accounts? ») y
+    injecte un faux chemin alors que le routeur exécute le vrai
+    (GHSA-86qp-5c8j-p5mr / CVE-2026-48710). scope["path"] est la cible de la
+    ligne de requête, celle que le routeur utilise."""
+    return request.scope.get("path", "")
+
+
 def _me(request: Request) -> sqlite3.Row | None:
     token = request.cookies.get(COOKIE)
     if token:
@@ -110,7 +121,7 @@ def _me(request: Request) -> sqlite3.Row | None:
             # /api/auth/me). Réduit le jeton de « clé du coffre-fort » à
             # « clé de la boîte aux lettres ».
             if row is not None and row["token_scope"] == "capture":
-                p = request.url.path
+                p = _routed_path(request)
                 allowed = (
                     request.method == "GET" and p == "/api/accounts"
                 ) or (
@@ -124,7 +135,7 @@ def _me(request: Request) -> sqlite3.Row | None:
             # Portée 'crowdfund' (extension de capture Bricks/LPB) : SEULEMENT
             # l'ingestion des captures du module et la lecture du rapport.
             if row is not None and row["token_scope"] == "crowdfund":
-                p = request.url.path
+                p = _routed_path(request)
                 allowed = (
                     request.method == "POST" and p == "/api/cf/sync/ingest"
                 ) or (
