@@ -22,6 +22,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+import src.routes.simulations as simulations
+import src.routes.markets as markets
 import src.fire as fire
 import src.mc as mc
 
@@ -154,6 +156,8 @@ def test_route_mc_guards_and_cache(admin_c, monkeypatch):
         return _fake_series()
 
     monkeypatch.setattr(app, "_yahoo_chart", fake_chart)
+    monkeypatch.setattr(simulations, "_yahoo_chart", fake_chart)
+    monkeypatch.setattr(markets, "_yahoo_chart", fake_chart)
     r3 = c.get("/api/fire/montecarlo", params={"principal": 200000,
                                                "savings_month": 1000,
                                                "expenses_month": 2500,
@@ -196,6 +200,7 @@ def test_route_mc_guards_and_cache(admin_c, monkeypatch):
 def test_route_mc_sans_reseau_502(admin_c, monkeypatch):
     c = _member(admin_c, "mc-offline")
     monkeypatch.setattr(app, "_yahoo_chart", lambda *a, **k: None)
+    monkeypatch.setattr(simulations, "_yahoo_chart", lambda *a, **k: None)
     # sp500 : clé mc:sp500 jamais peuplée dans ce process → fetch requis → None
     r = c.get("/api/fire/montecarlo", params={"principal": 200000,
                                               "savings_month": 1000,

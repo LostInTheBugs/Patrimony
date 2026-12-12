@@ -22,6 +22,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+import src.routes.auth as auth
 from src import vault
 from src.app import _hash, _verify
 
@@ -92,6 +93,8 @@ def test_login_unknown_user_rejected():
 def test_login_rate_limit_per_user():
     app.LOGIN_MAX_FAILS = 3
     app.LOGIN_MAX_FAILS_USER = 3
+    auth.LOGIN_MAX_FAILS = 3
+    auth.LOGIN_MAX_FAILS_USER = 3
     try:
         c = TestClient(app.app)
         uname = "ratelimit-ghost"
@@ -105,6 +108,8 @@ def test_login_rate_limit_per_user():
     finally:
         app.LOGIN_MAX_FAILS = 5
         app.LOGIN_MAX_FAILS_USER = 10
+        auth.LOGIN_MAX_FAILS = 5
+        auth.LOGIN_MAX_FAILS_USER = 10
 
 
 def test_password_min_length_enforced():
