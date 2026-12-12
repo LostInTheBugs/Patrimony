@@ -125,6 +125,8 @@ class, multi-year history) is hosted for review:
 
 ## Run locally
 
+Requires Python 3.11+
+
 ```bash
 uv venv && uv pip install -r requirements.txt
 ADMIN_PASSWORD=mon_mot_de_passe SEED_DEMO=1 \
