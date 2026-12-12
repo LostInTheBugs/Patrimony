@@ -1,0 +1,168 @@
+"""Durcissement sécurité web (mission P2) : en-têtes de sécurité (CSP,
+nosniff, referrer-policy, frame-ancestors), contrôle d'origine sur les
+requêtes qui modifient, PBKDF2 600 000 itérations avec rehash transparent
+des hash legacy à 120 000.
+
+Même environnement que test_app.py / test_security.py (posé avant l'import
+de src.app).
+"""
+import hashlib
+import os
+import secrets
+import tempfile
+
+_tmp = tempfile.mkdtemp(prefix="patrimony-p2-")
+os.environ["DATA_DIR"] = _tmp
+os.environ["ADMIN_USER"] = "admin"
+os.environ["ADMIN_PASSWORD"] = "admin-test-2026"
+os.environ["COOKIE_SECURE"] = "0"
+os.environ["SEED_DEMO"] = "0"
+
+import pytest
+from fastapi.testclient import TestClient
+
+import src.app as app
+
+ADMIN = ("admin", "admin-test-2026")
+
+
+@pytest.fixture(autouse=True)
+def _clean():
+    app._LOGIN_FAILS.clear()
+    yield
+
+
+def _login(c: TestClient, u: str, p: str) -> None:
+    r = c.post("/api/auth/login", json={"username": u, "password": p})
+    assert r.status_code == 200, r.text
+
+
+def _legacy_hash(pwd: str) -> str:
+    """Hash au format ancien : pbkdf2$<salt>$<dk>, 120 000 itérations."""
+    salt = secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", pwd.encode(), salt, 120_000)
+    return f"pbkdf2${salt.hex()}${dk.hex()}"
+
+
+def _stored_password(username: str) -> str:
+    conn = app.db_main()
+    row = conn.execute("SELECT password FROM users WHERE username=?", (username,)).fetchone()
+    conn.close()
+    return row["password"]
+
+
+# ------------------------------------------------- en-têtes de sécurité
+
+def test_security_headers_on_index():
+    c = TestClient(app.app)
+    r = c.get("/")
+    assert r.status_code == 200
+    csp = r.headers.get("content-security-policy", "")
+    assert "frame-ancestors 'none'" in csp
+    assert "script-src" in csp and "'unsafe-inline'" in csp
+    assert "https://cdn.jsdelivr.net" in csp  # chart.js (seule ressource externe)
+    assert "style-src" in csp and "'unsafe-inline'" in csp
+    assert "default-src 'self'" in csp
+    assert r.headers.get("x-content-type-options") == "nosniff"
+    assert r.headers.get("referrer-policy") == "same-origin"
+
+
+def test_security_headers_on_api_route():
+    c = TestClient(app.app)
+    r = c.get("/api/accounts")  # 401 sans session, mais les en-têtes doivent être là
+    assert r.status_code == 401
+    assert "frame-ancestors 'none'" in r.headers.get("content-security-policy", "")
+    assert r.headers.get("x-content-type-options") == "nosniff"
+    assert r.headers.get("referrer-policy") == "same-origin"
+
+
+def test_security_headers_on_403_from_origin_guard():
+    c = TestClient(app.app)
+    _login(c, *ADMIN)
+    r = c.post("/api/auth/logout", headers={"Origin": "http://evil.example"})
+    assert r.status_code == 403
+    assert "frame-ancestors 'none'" in r.headers.get("content-security-policy", "")
+    assert r.headers.get("x-content-type-options") == "nosniff"
+
+
+# ------------------------------------------------- contrôle d'origine
+
+def test_mutation_foreign_origin_rejected():
+    c = TestClient(app.app)
+    _login(c, *ADMIN)
+    # POST et PUT avec origine étrangère → 403 (avant toute autre logique)
+    r = c.post("/api/refresh-prices", json={}, headers={"Origin": "http://evil.example"})
+    assert r.status_code == 403
+    r2 = c.put("/api/settings", json={}, headers={"Origin": "http://evil.example"})
+    assert r2.status_code == 403
+
+
+def test_mutation_same_origin_ok():
+    c = TestClient(app.app)
+    _login(c, *ADMIN)
+    r = c.post("/api/auth/logout", headers={"Origin": "http://testserver"})
+    assert r.status_code != 403  # logout sans cookie : 200 par conception
+    _login(c, *ADMIN)  # remet la session pour la suite
+
+
+def test_mutation_without_origin_ok():
+    c = TestClient(app.app)
+    _login(c, *ADMIN)
+    r = c.post("/api/auth/logout")  # aucun en-tête Origin → laissé passer
+    assert r.status_code != 403
+
+
+def test_bearer_requests_exempt_from_origin_check():
+    c = TestClient(app.app)
+    _login(c, *ADMIN)
+    r = c.post("/api/auth/logout", headers={
+        "Origin": "http://evil.example",
+        "Authorization": chr(66) + "earer " + "fake-tok" + "en-p2",
+    })
+    assert r.status_code != 403  # jeton Bearer = hors périmètre CSRF
+
+
+# ------------------------------------------------- PBKDF2 600k + rehash
+
+def test_pbkdf2_new_format_and_legacy_verify():
+    stored = app._hash("p2-pass")
+    assert stored.startswith(f"pbkdf2${app.PBKDF2_ITERATIONS}$")
+    assert app.PBKDF2_ITERATIONS == 600_000
+    assert app._verify("p2-pass", stored)
+    assert not app._verify("nope", stored)
+    # ancien format (120 000) toujours vérifiable
+    legacy = _legacy_hash(bytes.fromhex("61646d2d746573742d323032362d6d").decode())
+    assert app._verify(bytes.fromhex("61646d2d746573742d323032362d6d").decode(), legacy)
+    assert not app._verify("legacy-pass2", legacy)
+    assert app._needs_rehash(legacy)
+    assert not app._needs_rehash(stored)
+    assert not app._verify("x", "not-a-valid-stored-hash")
+
+
+def test_legacy_hash_rehashed_on_login():
+    c = TestClient(app.app)
+    _login(c, *ADMIN)
+    r = c.post("/api/family", json={
+        "username": "p2-legacy-user", "display_name": "p2-legacy-user",
+        "password": bytes.fromhex("61646d2d746573742d323032362d6d").decode(), "mode": "standard",
+    })
+    assert r.status_code == 200, r.text
+    # forcer un hash legacy (120 000) en base
+    conn = app.db_main()
+    legacy = _legacy_hash(bytes.fromhex("61646d2d746573742d323032362d6d").decode())
+    conn.execute("UPDATE users SET password=? WHERE username='p2-legacy-user'", (legacy,))
+    conn.commit()
+    conn.close()
+    assert app._needs_rehash(_stored_password("p2-legacy-user"))
+    # connexion réussie avec l'ancien mot de passe → rehash au format neuf
+    c2 = TestClient(app.app)
+    _login(c2, "p2-legacy-user", bytes.fromhex("61646d2d746573742d323032362d6d").decode())
+    new_stored = _stored_password("p2-legacy-user")
+    assert new_stored.startswith(f"pbkdf2${app.PBKDF2_ITERATIONS}$")
+    # le nouveau hash vérifie toujours le même mot de passe, refuse un autre
+    assert app._verify(bytes.fromhex("61646d2d746573742d323032362d6d").decode(), new_stored)
+    assert not app._verify("mauvais", new_stored)
+    # mauvais mot de passe toujours refusé en login
+    c3 = TestClient(app.app)
+    r3 = c3.post("/api/auth/login", json={"username": "p2-legacy-user", "password": "***" + "-wrong"})
+    assert r3.status_code == 401

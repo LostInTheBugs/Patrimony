@@ -423,18 +423,43 @@ def init_db() -> None:
         _seed_demo()
 
 
+# PBKDF2 : le nombre d'itérations est stocké DANS le hash (pbkdf2$<it>$<salt>$<dk>)
+# pour rester évolutive sans casser les comptes existants.
+PBKDF2_ITERATIONS = 600_000
+PBKDF2_LEGACY_ITERATIONS = 120_000  # ancien format v1 : pbkdf2$<salt>$<dk> (itérations implicites)
+
+
 def _hash(pwd: str, salt: bytes | None = None) -> str:
     salt = salt or secrets.token_bytes(16)
-    dk = hashlib.pbkdf2_hmac("sha256", pwd.encode(), salt, 120_000)
-    return f"pbkdf2${salt.hex()}${dk.hex()}"
+    dk = hashlib.pbkdf2_hmac("sha256", pwd.encode(), salt, PBKDF2_ITERATIONS)
+    return f"pbkdf2${PBKDF2_ITERATIONS}${salt.hex()}${dk.hex()}"
+
+
+def _parse_stored(stored: str) -> tuple[int, bytes, bytes] | None:
+    """(itérations, salt, dk) ou None si format invalide/inconnu."""
+    try:
+        parts = stored.split("$")
+        if len(parts) == 4 and parts[0] == "pbkdf2":
+            return int(parts[1]), bytes.fromhex(parts[2]), bytes.fromhex(parts[3])
+        if len(parts) == 3 and parts[0] == "pbkdf2":  # ancien format (120 000)
+            return PBKDF2_LEGACY_ITERATIONS, bytes.fromhex(parts[1]), bytes.fromhex(parts[2])
+    except Exception:
+        return None
+    return None
 
 
 def _verify(pwd: str, stored: str) -> bool:
-    try:
-        _, salt_hex, dk_hex = stored.split("$")
-        return secrets.compare_digest(_hash(pwd, bytes.fromhex(salt_hex)).split("$")[2], dk_hex)
-    except Exception:
+    parsed = _parse_stored(stored)
+    if parsed is None:
         return False
+    iters, salt, dk = parsed
+    calc = hashlib.pbkdf2_hmac("sha256", pwd.encode(), salt, iters)
+    return secrets.compare_digest(calc, dk)
+
+
+def _needs_rehash(stored: str) -> bool:
+    parsed = _parse_stored(stored)
+    return parsed is not None and parsed[0] < PBKDF2_ITERATIONS
 
 
 # Hash factice pour égaliser le temps de réponse du login quand l'utilisateur
@@ -817,6 +842,60 @@ app = FastAPI(title="Patrimony", docs_url=None, redoc_url=None)
 app.middleware("http")(_vault_ctx_mw)
 
 
+# ------------------------------------------------------------- sécurité web (P2)
+# CSP calée sur public/index.html (inventaire chiffré 2026-12-09) :
+#   - 2 <script> : 1 externe (chart.js@4.4.3 via cdn.jsdelivr.net) + 1 inline ;
+#   - 203 handlers inline (179 onclick=, 22 onchange=, 2 oninput=) ;
+#   - 2 blocs <style> + 499 attributs style="" ;
+#   - 2 fetch() same-origin (/api/...) ; SW /sw.js same-origin ;
+#   - aucun eval / new Function / toDataURL / image ou police externe.
+# → 'unsafe-inline' est requis pour script-src ET style-src (dette assumée :
+#   externaliser le JS inline et retirer 'unsafe-inline' le moment venu).
+CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self'; "
+    "font-src 'self'; "
+    "connect-src 'self'; "
+    "worker-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
+
+
+@app.middleware("http")
+async def _origin_guard_mw(request: Request, call_next):
+    """Contrôle d'origine (CSRF) sur les requêtes qui modifient (POST/PUT/PATCH/
+    DELETE) : si l'en-tête Origin est présent et ne correspond pas à l'hôte de
+    la requête → 403. Origin absent → laisser passer (extensions navigateur,
+    clients à jeton Bearer). Authorization: Bearer → hors périmètre (pas de
+    cookie de session, donc pas de CSRF)."""
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        origin = request.headers.get("origin")
+        auth = request.headers.get("authorization", "")
+        if origin and not auth.lower().startswith("bearer "):
+            host = (request.headers.get("host") or "").lower()
+            origin_host = origin.split("://", 1)[1].split("/", 1)[0].lower() if "://" in origin else origin.lower()
+            if origin_host != host:
+                return JSONResponse({"detail": "Origine non autorisée"}, status_code=403)
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def _security_headers_mw(request: Request, call_next):
+    """En-têtes de sécurité sur TOUTES les réponses (API, statiques, erreurs).
+    Enregistré en dernier → le plus externe de la pile, il coiffe aussi les
+    403 du garde-d'origine."""
+    response = await call_next(request)
+    response.headers["Content-Security-Policy"] = CSP
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    return response
+
+
 @app.middleware("http")
 async def _l10n_middleware(request: Request, call_next):
     """Localisation serveur (v2026.09.035) : le code émet toujours le FR
@@ -1002,6 +1081,17 @@ async def login(body: LoginIn, request: Request, response: Response):
         return JSONResponse({"detail": "Identifiants invalides"}, status_code=401)
     _login_clear(user_key)
     _login_clear(per_key)
+    # Rehash transparent : les hash legacy (120 000 itérations) sont régénérés
+    # au format courant (600 000) à la première connexion réussie.
+    if _needs_rehash(row["password"]):
+        try:
+            conn.execute(
+                "UPDATE users SET password=? WHERE username=?",
+                (_hash(body.password), uname),
+            )
+            conn.commit()
+        except Exception:
+            pass  # best-effort : la session reste valide même sans rehash
     token = _mk_session(conn, uname)
     materials = vault.public_materials(conn, row["username"]) if row["mode"] == "protected" else None
     conn.close()
