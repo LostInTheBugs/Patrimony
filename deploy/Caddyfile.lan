@@ -1,0 +1,11 @@
+# Caddy pour docker-compose.lan-https.yml (voir ce fichier).
+{
+	# accès par IP sans SNI : présenter le certificat de PAT_HOSTNAME
+	default_sni {$PAT_HOSTNAME}
+}
+
+https://{$PAT_HOSTNAME} {
+	tls internal
+	# Host transmis tel quel : le contrôle d'origine (CSRF) le compare à Origin
+	reverse_proxy patrimony:8020
+}

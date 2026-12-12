@@ -1,6 +1,17 @@
 # Compose pour déploiement LAN privé (SANS Traefik, SANS exposition internet).
 # Usage : docker compose -f docker-compose.lan.yml up -d --build
 # (docker-compose.yml garde les labels Traefik pour la démo cloud)
+#
+# ⚠️ Transport : ce fichier seul sert l'application en HTTP clair. Mot de passe
+# et cookie de session circulent alors en clair sur le réseau local. Deux
+# options, au choix :
+#   - accès depuis d'autres machines → ajouter la surcouche HTTPS :
+#       docker compose -f docker-compose.lan.yml -f docker-compose.lan-https.yml up -d --build
+#     (et, pour l'applicateur de mises à jour, dans .env :
+#      PAT_COMPOSE_FILE=docker-compose.lan.yml:docker-compose.lan-https.yml)
+#   - accès depuis cette machine seulement → BIND_ADDR=127.0.0.1 dans .env.
+# BIND_ADDR vaut 0.0.0.0 par défaut (toutes les interfaces), pour ne pas couper
+# les installations existantes lors d'une mise à jour automatique.
 services:
   patrimony:
     build: .
@@ -17,4 +28,4 @@ services:
     volumes:
       - ./data:/app/data
     ports:
-      - "${PORT:-8020}:8020"
+      - "${BIND_ADDR:-0.0.0.0}:${PORT:-8020}:8020"

@@ -13,3 +13,20 @@ Type=oneshot
 WorkingDirectory=/opt/patrimony
 ExecStart=/usr/bin/python3 deploy/apply-update.py
 TimeoutStartSec=900
+# Pas de User= : piloter Docker exige root ou le groupe « docker », qui équivaut
+# à root (un membre de ce groupe peut monter / dans un conteneur). Un compte
+# dédié n'apporterait donc pas d'isolation réelle. À la place : git tourne déjà
+# sous le propriétaire du dépôt (runuser), seules des versions plus récentes
+# publiées sur origin/main sont acceptées, un échec déclenche un retour arrière
+# automatique, et systemd restreint le reste ci-dessous.
+# (NoNewPrivileges est volontairement absent : il empêcherait runuser.)
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+LockPersonality=yes
