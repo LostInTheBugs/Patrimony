@@ -2,6 +2,26 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.002] — 2026-12-12
+
+### Fixed
+
+- **Discreet mode keeps percentages** — only absolute amounts are hidden;
+  percentages, relative performance and base-100 charts stay visible (the
+  dashboard index comparison showed nothing in discreet mode). Donut tooltips
+  and legends show each share in %.
+- **Two amount leaks in discreet mode**: the Evolution page showed every
+  amount (euro axis, tooltips, "what moves" list), and the real-estate detail
+  "m² × €/m²" let one recompute the hidden estimate.
+
+### Changed
+
+- **Escape closes the open modal**, through its Cancel button when it has one.
+- Clean-up after the router split: tests target the real modules, `src/app.py`
+  keeps only what it uses (173 → 44 imported names, no pyflakes warning),
+  unused helpers removed, docstrings fixed. No behaviour change.
+  Tests: 272/272.
+
 ## [2026.12.001] — 2026-12-12
 
 ### Added
