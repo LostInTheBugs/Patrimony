@@ -63,8 +63,8 @@ from src.db import db_main, init_db
 
 # ---------------------------------------------------------------- coffres (comptes protégés)
 # Le domaine coffre (état, chiffrement, canary, flush, auto-lock, clé de
-# récupération) vit dans src/vault.py — ce fichier ne garde que la couche
-# HTTP : gardes d'authentification, audit et ce middleware de persistance.
+# récupération) vit dans src/vault.py, les gardes d'authentification et
+# l'audit dans src/security.py ; ce fichier ne garde que ce middleware.
 
 
 async def _vault_ctx_mw(request: Request, call_next):
@@ -126,8 +126,8 @@ async def _origin_guard_mw(request: Request, call_next):
 @app.middleware("http")
 async def _security_headers_mw(request: Request, call_next):
     """En-têtes de sécurité sur TOUTES les réponses (API, statiques, erreurs).
-    Enregistré en dernier → le plus externe de la pile, il coiffe aussi les
-    403 du garde-d'origine."""
+    2e couche en partant de l'extérieur : seul _l10n_middleware, enregistré
+    après lui, l'enveloppe. Il coiffe donc aussi les 403 du garde-d'origine."""
     response = await call_next(request)
     response.headers["Content-Security-Policy"] = CSP
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -193,35 +193,7 @@ async def _scope_err(_req, exc):
     return JSONResponse({"detail": exc.detail}, status_code=exc.status)
 
 
-# ---------------------------------------------------------------- positions (portefeuille)
-# v2026.09.025 — un compte bourse 'auto' est un CONTENEUR ; sa composition
-# vit dans `positions` (symbole × quantité × PRU). Valeur du compte = Σ des
-# lignes au cours du jour ; l'historique de valorisation (mensuel) reste au
-# niveau du compte — rien de cassé pour les graphiques existants.
-
-
-# ---------------------------------------------------------------- synthèse
-
-
-# ---------------------------------------------------------------- module Crédits (v2026.09.056)
-# Passifs suivis par type (🏠 immo / 🚗 auto / 🛒 conso) — table `loans`,
-# moteur pur src/loans.py (amortissement français calculé à la demande).
-# Le restant dû est DÉCLARÉ (source de vérité) ; `recompute` propose la
-# valeur théorique de l'échéancier sans jamais l'appliquer d'office.
-# Les champs legacy accounts.loan_* (v033) sont migrés au boot puis
-# neutralisés ; la création d'un bien avec loan_principal > 0 matérialise
-# un crédit (compatibilité anciens clients).
-
-
-# ---------------------------------------------------------------- module Locations & TCO (v2026.09.058)
-# Suivi locatif par contrat (locataire, loyer, dépôt, début/fin) + coût total
-# de possession (TCO) par fiche (bien immo / véhicule hors patrimoine). Un
-# encaissement MATÉRIALISE une op income (source_id loc:enc:<id>) ; les
-# dépenses imputées = lien vers une op expense existante (une op = un objet).
-
-
-
-
+# ---------------------------------------------------------------- routers
 app.include_router(fx_router)
 app.include_router(pwa_router)
 app.include_router(system_router)

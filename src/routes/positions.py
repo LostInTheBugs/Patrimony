@@ -1,4 +1,8 @@
 """positions — lignes de portefeuille et dividendes. Extrait de src/app.py (étape 4, refactor P3c). Code déplacé à l'identique (decorators @app -> @router) ; helpers _div_sync/_div_unsync/_pos_owned uniquement utilisés par ces routes, déplacés avec elles."""
+# v2026.09.025 — un compte bourse 'auto' est un CONTENEUR ; sa composition
+# vit dans `positions` (symbole × quantité × PRU). Valeur du compte = Σ des
+# lignes au cours du jour ; l'historique de valorisation (mensuel) reste au
+# niveau du compte — rien de cassé pour les graphiques existants.
 import sqlite3
 from datetime import date
 

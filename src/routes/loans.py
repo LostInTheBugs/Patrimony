@@ -1,4 +1,12 @@
 """loans — routes extraites de src/app.py a l'identique (etape 10, refactor P3e). Decorateurs @app -> @router ; corps inchanges. Helpers deplaces avec elles : _loan_computed, _loan_err2, _loan_link_err."""
+# Module Crédits (v2026.09.056).
+# Passifs suivis par type (🏠 immo / 🚗 auto / 🛒 conso) — table `loans`,
+# moteur pur src/loans.py (amortissement français calculé à la demande).
+# Le restant dû est DÉCLARÉ (source de vérité) ; `recompute` propose la
+# valeur théorique de l'échéancier sans jamais l'appliquer d'office.
+# Les champs legacy accounts.loan_* (v033) sont migrés au boot puis
+# neutralisés ; la création d'un bien avec loan_principal > 0 matérialise
+# un crédit (compatibilité anciens clients).
 
 from datetime import date
 import sqlite3

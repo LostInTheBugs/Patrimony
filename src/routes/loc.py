@@ -1,6 +1,11 @@
 """loc — routes extraites de src/app.py a l'identique (etape 11, refactor P3f-bis).
 Decorateurs @app -> @router ; corps inchanges. Helper deplace avec elles :
 _loc_account_summary."""
+# Module Locations & TCO (v2026.09.058).
+# Suivi locatif par contrat (locataire, loyer, dépôt, début/fin) + coût total
+# de possession (TCO) par fiche (bien immo / véhicule hors patrimoine). Un
+# encaissement MATÉRIALISE une op income (source_id loc:enc:<id>) ; les
+# dépenses imputées = lien vers une op expense existante (une op = un objet).
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
