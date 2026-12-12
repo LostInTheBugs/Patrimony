@@ -199,6 +199,10 @@
     font-size:13px;flex-wrap:wrap}
   #mbBar .mbRo{color:#8b949e;font-size:11.5px}
   #mbBar button{margin-left:auto}
+  #updBar{display:flex;align-items:center;gap:10px;background:linear-gradient(90deg,#3a2f0b,#1f1a08);border:1px solid var(--gold);border-radius:10px;padding:8px 14px;margin-bottom:12px;font-size:13px}
+  #updBar button{margin-left:auto}
+  .upd-notes{white-space:pre-wrap;font-size:12.5px;background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:10px;max-height:260px;overflow:auto;margin:6px 0 14px}
+  .upd-gh{color:var(--gold2);font-size:12.5px;text-decoration:none} .upd-gh:hover{text-decoration:underline}
   body[data-member] #navSim,body[data-member] #navParams,body[data-member] #segScope{display:none!important}
   body[data-member] #pageDash .btn,body[data-member] #pageEv .btn,body[data-member] #pageActifs .btn,
   body[data-member] #pageOps .btn,body[data-member] #pageRev .btn{display:none} /* pages de données = lecture pure */
@@ -342,6 +346,8 @@
   </aside>
 
   <div id="main">
+
+    <div id="updBar" class="hidden"><span>🔔</span> <span id="updBarTxt"></span><button class="btn small primary" onclick="openUpdModal()" data-i18n="updSee">Voir les nouveautés</button></div>
 
     <div id="mbBar" class="hidden">
       <span class="e">👁</span> <span data-i18n="mbTitle">Consultation du membre</span>
@@ -967,6 +973,10 @@
           <p class="note" data-i18n="audNote">Connexions, modifications, imports et suppressions (méta-données uniquement, jamais de montants). Rétention 90 jours. Horodatage UTC.</p>
           <div style="margin-top:12px;max-height:260px;overflow:auto" id="audWrap"><span class="muted" data-i18n="loading">Chargement…</span></div>
         </div>
+        <div class="panel hidden" id="updPanel">
+          <h3>🔄 <span data-i18n="updTitle">Mises à jour</span></h3>
+          <div id="updWrap"><span class="muted" data-i18n="loading">Chargement…</span></div>
+        </div>
         <div class="panel">
           <h3>ℹ️ <span data-i18n="aboutTitle">À propos</span></h3>
           <div style="display:flex;align-items:center;gap:12px;margin-top:6px">
@@ -1200,6 +1210,7 @@ avNote:'Un compte = un contrat. La classe Épargne = fonds €, la classe Bourse
   backupTitle:'Sauvegarde & restauration', backupNote:'Export JSON complet (actifs + historique des valorisations). La restauration remplace tout.',
   csvTitle:'Export CSV (Excel)', csvAccounts:'actifs', csvTx:'opérations', csvVals:'valorisations',
   audTitle:'Journal d\'audit', audNote:'Connexions, modifications, imports et suppressions — méta-données uniquement, jamais de montants. Rétention 90 jours. Horodatage UTC.', audEmpty:'Aucun événement enregistré.', audColTs:'Quand', audColUser:'Qui', audColAction:'Action', audColDetail:'Détail',
+  updTitle:'Mises à jour', updSee:'Voir les nouveautés', updBarTxt:'Nouvelle version {v} disponible ({n} version(s) depuis la vôtre)', updCurrent:'Version installée : {v}', updLastCheck:'Dernière vérification : {d}', updNever:'Jamais vérifié', updUpToDate:'À jour', updAvail:'Version {v} disponible', updPending:'Mise à jour vers {v} demandée par {by} — en attente de l’applicateur', updCancel:'Annuler la demande', updLastResult:'Dernier résultat : {r}', updNoApplier:'Applicateur non détecté sur ce serveur : installez patrimony-update.timer (voir README, section Updates).', updDesktopNote:'Version de bureau : téléchargez la nouvelle version depuis la page de la release et remplacez l’application (gardez le dossier data/).', updIntNever:'Jamais', updInt1h:'Toutes les heures', updInt6h:'Toutes les 6 heures', updInt12h:'Toutes les 12 heures', updInt24h:'Tous les jours', updInterval:'Vérification automatique', updAuto:'Mise à jour automatique', updSave:'Enregistrer', updCheckNow:'Vérifier maintenant', updModalTtl:'Nouveautés de {a} à {b}', updOnGithub:'Voir sur GitHub', updApplyBtn:'Mettre à jour vers {v}', updApplyConfirm:'Mettre à jour vers {v} ? L’application redémarrera et les coffres ouverts seront verrouillés.', updDownload:'Télécharger la nouvelle version',
   exportBtn:'Exporter', restoreBtn:'Restaurer', importOk:'✅ Import terminé.',
   aboutTitle:'À propos', aboutNote:'Vos données restent sur votre réseau — aucun compte externe, aucune synchronisation tierce. Les valorisations sont saisies à la main, importées ou récupérées automatiquement (cours).',
   version:'Version', modeDisc:'mode discret',
@@ -1408,6 +1419,7 @@ avNote:'One account = one contract. Savings class = funds €, Stocks class = un
   backupTitle:'Backup & restore', backupNote:'Full JSON export (assets + valuation history). Restoring replaces everything.',
   csvTitle:'CSV export (Excel)', csvAccounts:'assets', csvTx:'transactions', csvVals:'valuations',
   audTitle:'Audit log', audNote:'Logins, changes, imports and deletions — metadata only, never amounts. 90-day retention. UTC timestamps.', audEmpty:'No events recorded.', audColTs:'When', audColUser:'Who', audColAction:'Action', audColDetail:'Detail',
+  updTitle:'Updates', updSee:'See what’s new', updBarTxt:'New version {v} available ({n} version(s) since yours)', updCurrent:'Installed version: {v}', updLastCheck:'Last checked: {d}', updNever:'Never checked', updUpToDate:'Up to date', updAvail:'Version {v} available', updPending:'Update to {v} requested by {by} — waiting for the applicator', updCancel:'Cancel request', updLastResult:'Last result: {r}', updNoApplier:'No applicator detected on this server: install patrimony-update.timer (see README, Updates section).', updDesktopNote:'Desktop version: download the new version from the release page and replace the application (keep the data/ folder).', updIntNever:'Never', updInt1h:'Every hour', updInt6h:'Every 6 hours', updInt12h:'Every 12 hours', updInt24h:'Every day', updInterval:'Automatic check', updAuto:'Automatic update', updSave:'Save', updCheckNow:'Check now', updModalTtl:'What’s new from {a} to {b}', updOnGithub:'View on GitHub', updApplyBtn:'Update to {v}', updApplyConfirm:'Update to {v}? The application will restart and open safes will be locked.', updDownload:'Download the new version',
   exportBtn:'Export', restoreBtn:'Restore', importOk:'✅ Import completed.',
   aboutTitle:'About', aboutNote:'Your data stays on your network — no external account, no third-party sync. Valuations are entered manually, imported or fetched automatically (prices).',
   version:'Version', modeDisc:'discreet mode',
@@ -1615,6 +1627,7 @@ avNote:'Ein Konto = ein Vertrag. Sparklasse = fonds €, Wertpapierklasse = UC. 
   backupTitle:'Sicherung & Wiederherstellung', backupNote:'Vollständiger JSON-Export (Vermögenswerte + Bewertungshistorie). Die Wiederherstellung ersetzt alles.',
   csvTitle:'CSV-Export (Excel)', csvAccounts:'Vermögenswerte', csvTx:'Transaktionen', csvVals:'Bewertungen',
   audTitle:'Auditprotokoll', audNote:'Anmeldungen, Änderungen, Importe und Löschungen — nur Metadaten, niemals Beträge. 90 Tage Aufbewahrung. Zeitstempel UTC.', audEmpty:'Keine Ereignisse aufgezeichnet.', audColTs:'Wann', audColUser:'Wer', audColAction:'Aktion', audColDetail:'Detail',
+  updTitle:'Aktualisierungen', updSee:'Neuheiten anzeigen', updBarTxt:'Neue Version {v} verfügbar ({n} Version(en) seit Ihrer)', updCurrent:'Installierte Version: {v}', updLastCheck:'Letzte Prüfung: {d}', updNever:'Nie geprüft', updUpToDate:'Aktuell', updAvail:'Version {v} verfügbar', updPending:'Aktualisierung auf {v} von {by} angefordert — wartet auf den Applicator', updCancel:'Anfrage stornieren', updLastResult:'Letztes Ergebnis: {r}', updNoApplier:'Kein Applicator auf diesem Server erkannt: installiere patrimony-update.timer (siehe README, Abschnitt Updates).', updDesktopNote:'Desktop-Version: lade die neue Version von der Release-Seite herunter und ersetze die Anwendung (behalte den Ordner data/).', updIntNever:'Nie', updInt1h:'Stündlich', updInt6h:'Alle 6 Stunden', updInt12h:'Alle 12 Stunden', updInt24h:'Täglich', updInterval:'Automatische Prüfung', updAuto:'Automatische Aktualisierung', updSave:'Speichern', updCheckNow:'Jetzt prüfen', updModalTtl:'Neuheiten von {a} bis {b}', updOnGithub:'Auf GitHub anzeigen', updApplyBtn:'Auf {v} aktualisieren', updApplyConfirm:'Auf {v} aktualisieren? Die Anwendung startet neu und geöffnete Tresore werden gesperrt.', updDownload:'Neue Version herunterladen',
   exportBtn:'Exportieren', restoreBtn:'Wiederherstellen', importOk:'✅ Import abgeschlossen.',
   aboutTitle:'Über', aboutNote:'Ihre Daten bleiben in Ihrem Netzwerk — kein externes Konto, keine Drittanbieter-Synchronisation. Bewertungen werden manuell erfasst, importiert oder automatisch abgerufen (Kurse).',
   version:'Version', modeDisc:'diskret',
@@ -1823,6 +1836,7 @@ avNote:'Ee Konto = ee Kontrakt. Spuerklass = fonds €, Bourse-Klass = UC. Erfaa
   backupTitle:'Sécherung & Restauratioun', backupNote:'Kompletten JSON-Export (Aktiven + Bewäertungshistorie). D\'Restauratioun ersetzt alles.',
   csvTitle:'CSV-Export (Excel)', csvAccounts:'Aktiven', csvTx:'Transaktiounen', csvVals:'Bewäertungen',
   audTitle:'Audit-Journal', audNote:'Aloggen, Ännerungen, Importen a Läschungen — nëmme Metadaten, ni Bedréi. 90 Deeg Retention. UTC-Zäitstempel.', audEmpty:'Keng Evenementer opgeholl.', audColTs:'Wéini', audColUser:'Wien', audColAction:'Aktioun', audColDetail:'Detail',
+  updTitle:'Aktualiséierungen', updSee:'Neiheeten ukucken', updBarTxt:'Nei Versioun {v} disponibel ({n} Versiounë(se) zënter Ärer)', updCurrent:'Installéiert Versioun: {v}', updLastCheck:'Lescht Kontroll: {d}', updNever:'Nach ni kontrolléiert', updUpToDate:'Op Datum', updAvail:'Versioun {v} disponibel', updPending:'Aktualiséierung op {v} ugefrot vun {by} — waart op den Applicator', updCancel:'Ufro annuléieren', updLastResult:'Lescht Resultat: {r}', updNoApplier:'Keng Applicator op dësem Server fonnt: installéier patrimony-update.timer (kuckt README, Sektioun Updates).', updDesktopNote:'Desktop-Versioun: lued déi nei Versioun vun der Release-Säit erof an ersetzt d’App (beahalt den Dossier data/).', updIntNever:'Ni', updInt1h:'All Stonnen', updInt6h:'All 6 Stonnen', updInt12h:'All 12 Stonnen', updInt24h:'All Dag', updInterval:'Automatesch Kontroll', updAuto:'Automatesch Aktualiséierung', updSave:'Späicheren', updCheckNow:'Elo kontrolléieren', updModalTtl:'Neiheeten vun {a} bis {b}', updOnGithub:'Op GitHub ukucken', updApplyBtn:'Op {v} aktualiséieren', updApplyConfirm:'Op {v} aktualiséieren? D’App startet nei an oppen Treséere ginn zougemaach.', updDownload:'Nei Versioun eroflueden',
   exportBtn:'Exportéieren', restoreBtn:'Restauréieren', importOk:'✅ Import ofgeschloss.',
   aboutTitle:'Iwwer', aboutNote:'Är Donnéeë bleiwen op Ärem Netz — kee extern Kont, keng Drëtt-Synchronisatioun. Bewäertunge ginn manuell erfaasst, importéiert oder automatesch ofgeruff (Courssen).',
   version:'Versioun', modeDisc:'diskret',
@@ -1948,7 +1962,7 @@ function switchPage(p) {
   if (p==='fire') { renderFire(); }
   if (p==='params') {
     api('/api/version').then(d => $('verApp').textContent = d.version).catch(()=>{});
-    if (ME && ME.role === 'admin') { loadFamily(); loadAudit(); }
+    if (ME && ME.role === 'admin') { loadFamily(); loadAudit(); loadUpd(); }
     if (ME && ME.mode !== 'protected') { loadTokens(); loadFx(); }
     renderTaxGate();            // fiscalité : mur de consentement (désactivée par défaut, v2026.09.045)
     loadTaxSettings();  // hypothèses fiscales — tous les membres (coffre routé)
@@ -2001,7 +2015,7 @@ async function boot() {
       const isAdmin = ME.role === 'admin';
       $('segScope').classList.toggle('hidden', !isAdmin);
       $('familyPanel').classList.toggle('hidden', !isAdmin);
-      $('auditPanel').classList.toggle('hidden', !isAdmin);
+      $('auditPanel').classList.toggle('hidden', !isAdmin); $('updPanel').classList.toggle('hidden', !isAdmin); if (isAdmin) loadUpd().catch(()=>{}); else $('updBar').classList.add('hidden');
       $('tokPanel').classList.toggle('hidden', ME.mode === 'protected');
       $('fxPanel').classList.toggle('hidden', ME.mode === 'protected');
       $('recPanel').classList.toggle('hidden', ME.mode !== 'protected');
@@ -3938,6 +3952,111 @@ async function loadAudit() {
         '<td>'+esc(e.username)+'</td><td>'+esc(e.action)+'</td><td class="muted">'+esc(e.detail||'')+'</td></tr>').join('')+
       '</tbody></table>';
   } catch(e) { $('audWrap').innerHTML = '<span class="muted">'+esc(e.message)+'</span>'; }
+}
+
+let UPD = null;
+async function loadUpd() {
+  try {
+    UPD = await api('/api/update');
+    renderUpd();
+  } catch(e) { $('updWrap').innerHTML = '<span class="muted">'+esc(e.message)+'</span>'; }
+}
+function renderUpd() {
+  const bar = $('updBar');
+  if (UPD && UPD.available && UPD.latest) {
+    bar.classList.remove('hidden');
+    $('updBarTxt').textContent = tF('updBarTxt', {v: UPD.latest.version, n: UPD.changes.length});
+  } else {
+    bar.classList.add('hidden');
+  }
+  let h = '<div>'+tF('updCurrent', {v: esc(UPD.current)})+'</div>';
+  if (UPD.check && UPD.check.last_at) {
+    h += '<div>'+tF('updLastCheck', {d: esc(new Date(UPD.check.last_at*1000).toLocaleString(locale()))})+'</div>';
+  } else {
+    h += '<div>'+t('updNever')+'</div>';
+  }
+  if (UPD.check && UPD.check.error) {
+    h += '<div style="color:var(--red)">'+esc(UPD.check.error)+'</div>';
+  }
+  if (UPD.available && UPD.latest) {
+    h += '<div>'+tF('updAvail', {v: esc(UPD.latest.version)})+' <button class="btn small primary" onclick="openUpdModal()">'+t('updSee')+'</button></div>';
+  } else {
+    h += '<div>'+t('updUpToDate')+'</div>';
+  }
+  if (UPD.request) {
+    h += '<div>'+tF('updPending', {v: esc(UPD.request.version), by: esc(UPD.request.by)})+' <button class="btn small" onclick="updCancel()">'+t('updCancel')+'</button></div>';
+  }
+  if (UPD.applier && UPD.applier.result) {
+    h += '<div>'+tF('updLastResult', {r: esc(UPD.applier.result)})+'</div>';
+    if (UPD.applier.backup) {
+      h += '<div class="muted">'+esc(UPD.applier.backup)+'</div>';
+    }
+  }
+  if (UPD.mode === 'server' && !(UPD.applier && UPD.applier.installed)) {
+    h += '<div class="note">'+t('updNoApplier')+'</div>';
+  }
+  if (UPD.mode === 'desktop') {
+    h += '<div class="note">'+t('updDesktopNote')+'</div>';
+  }
+  const iv = UPD.settings ? +UPD.settings.check_interval_s : 86400;
+  let sel = '<select id="updInterval">';
+  [[0,'updIntNever'],[3600,'updInt1h'],[21600,'updInt6h'],[43200,'updInt12h'],[86400,'updInt24h']].forEach(o => {
+    sel += '<option value="'+o[0]+'"'+(iv === o[0] ? ' selected' : '')+'>'+t(o[1])+'</option>';
+  });
+  sel += '</select>';
+  const autoDis = UPD.mode === 'desktop' ? ' disabled' : '';
+  const autoChk = UPD.settings && UPD.settings.auto_apply ? ' checked' : '';
+  h += '<div style="margin-top:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
+    + '<label>'+t('updInterval')+' '+sel+'</label>'
+    + '<label><input type="checkbox" id="updAuto"'+autoChk+autoDis+'> '+t('updAuto')+'</label>'
+    + '<button class="btn small" onclick="updSave()">'+t('updSave')+'</button>'
+    + '<button class="btn small" onclick="updCheck()">'+t('updCheckNow')+'</button></div>';
+  $('updWrap').innerHTML = h;
+}
+function openUpdModal() {
+  if (!UPD || !UPD.latest) return;
+  let h = '<h3>'+tF('updModalTtl', {a: esc(UPD.current), b: esc(UPD.latest.version)})+'</h3>';
+  (UPD.changes || []).forEach(c => {
+    h += '<h4>'+esc(c.version)+' — '+esc(fmtDate((c.published_at || '').slice(0,10)))+'</h4>';
+    if (c.url) {
+      h += '<div><a class="upd-gh" href="'+esc(c.url)+'" target="_blank" rel="noopener">'+t('updOnGithub')+'</a></div>';
+    }
+    h += '<div class="upd-notes">'+esc(c.notes || '')+'</div>';
+  });
+  if (UPD.mode === 'server') {
+    const dis = UPD.request ? ' disabled' : '';
+    h += '<button class="btn primary" onclick="updApply()"'+dis+'>'+tF('updApplyBtn', {v: esc(UPD.latest.version)})+'</button>';
+  } else {
+    h += '<button class="btn primary" onclick="window.open(\''+esc(UPD.latest.url)+'\', \'_blank\', \'noopener\')">'+t('updDownload')+'</button>';
+  }
+  h += ' <button class="btn" onclick="closeModal()">'+t('cancel')+'</button>';
+  openModal(h, true);
+}
+async function updCheck() {
+  try {
+    UPD = await api('/api/update/check', {method: 'POST'});
+    renderUpd();
+  } catch(e) { alert(e.message); }
+}
+async function updApply() {
+  if (!confirm(tF('updApplyConfirm', {v: UPD.latest.version}))) return;
+  try {
+    UPD = await api('/api/update/apply', {method: 'POST'});
+    renderUpd();
+    closeModal();
+  } catch(e) { alert(e.message); }
+}
+async function updCancel() {
+  try {
+    UPD = await api('/api/update/request', {method: 'DELETE'});
+    renderUpd();
+  } catch(e) { alert(e.message); }
+}
+async function updSave() {
+  try {
+    UPD = await api('/api/update/settings', {method: 'PUT', body: JSON.stringify({check_interval_s: +$('updInterval').value, auto_apply: $('updAuto').checked})});
+    renderUpd();
+  } catch(e) { alert(e.message); }
 }
 async function importData(input) {
   const f = input.files[0];

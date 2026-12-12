@@ -1,0 +1,15 @@
+# Applicateur des mises à jour demandées depuis l'interface de Patrimony.
+# Installation (une fois, sur le serveur, depuis le dossier de l'application) :
+#   sudo cp deploy/patrimony-update.service deploy/patrimony-update.timer /etc/systemd/system/
+#   sudo sed -i "s#/opt/patrimony#$(pwd)#" /etc/systemd/system/patrimony-update.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now patrimony-update.timer
+[Unit]
+Description=Patrimony — application des mises à jour demandées
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/patrimony
+ExecStart=/usr/bin/python3 deploy/apply-update.py
+TimeoutStartSec=900
