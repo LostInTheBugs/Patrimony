@@ -23,6 +23,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src.db import db_main
+from src import security
 import src.crowdfund as cf
 from src import vault
 
@@ -32,16 +34,16 @@ PWD = "member-pass-2026"
 
 @pytest.fixture(autouse=True)
 def _clean_state():
-    app._LOGIN_FAILS.clear()
-    for uname, v in list(app._VAULTS.items()):
+    security._LOGIN_FAILS.clear()
+    for uname, v in list(vault.VAULTS.items()):
         if v["conn"] is not None:
             try:
                 v["conn"]._hard_close()
             except Exception:
                 pass
-        app._VAULTS.pop(uname, None)
+        vault.VAULTS.pop(uname, None)
     # état du module remis à zéro entre les tests (base partagée du fichier)
-    conn = app.db_main()
+    conn = db_main()
     try:
         conn.execute("DELETE FROM accounts WHERE asset_class='crowdfunding'")
         conn.execute("DELETE FROM cf_operations")
@@ -385,7 +387,7 @@ def test_cf_export_import_roundtrip_and_refresh():
     assert len(projs) == 1 and projs[0]["id"] == pid
     # dépôt matérialisé (source_id cf:dep) — les écritures du module ne passent
     # pas par les routes gardées (elles écrivent directement via refresh)
-    conn = app.db_main()
+    conn = db_main()
     try:
         dep = conn.execute(
             "SELECT amount, op_date FROM transactions WHERE source_id=?",
@@ -413,7 +415,7 @@ def test_cf_data_lives_in_vault():
     _make_member(admin_c, "cf-vault", mode="protected")
     _logout(admin_c)
     # white-box : données cf claires pré-existantes pour le membre protégé
-    conn = app.db_main()
+    conn = db_main()
     try:
         conn.execute(
             "INSERT INTO cf_projects (owner, platform, name, invested, status, created_at, updated_at)"
@@ -427,7 +429,7 @@ def test_cf_data_lives_in_vault():
     # init du coffre : les données claires sont CHIFFRÉES (plus rien en clair)
     assert c.post("/api/vault/init", json={"salt": "c2FsdA==", "wrapped": "d3JhcHBlZA==",
                                            "dek": DEK}).status_code == 200
-    conn = app.db_main()
+    conn = db_main()
     try:
         n = conn.execute("SELECT COUNT(*) c FROM cf_projects WHERE owner='cf-vault'").fetchone()["c"]
         assert n == 0  # purgé de la base principale après transfert
@@ -524,7 +526,7 @@ def test_refresh_integration_builds_series_and_deposit():
 def test_cf_boot_purge_vaulted_leftovers():
     # simule un reliquat clair (interruption entre copie et effacement) : sans
     # coffre associé, la purge de boot ne s'applique pas → conservé
-    conn = app.db_main()
+    conn = db_main()
     try:
         conn.execute(
             "INSERT INTO cf_projects (owner, platform, name, invested, status, created_at, updated_at)"

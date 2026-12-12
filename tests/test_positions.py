@@ -16,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src.db import db_main
 import src.routes.markets as markets
 
 PWD = "member-pass-2026"
@@ -111,7 +112,7 @@ def test_portfolio_payload_gains_weights_and_fees(admin_c):
     p2 = admin_c.post(f"/api/accounts/{aid}/positions",
                       json={"symbol": "BBB", "quantity": 5, "pru": 20}).json()["id"]
     # cours en cache (EUR)
-    conn = app.db_main()
+    conn = db_main()
     try:
         conn.execute("INSERT OR REPLACE INTO prices (symbol, price, currency, ts) VALUES (?,?,?,?)",
                      ("AAA", 12.0, "EUR", "2026-09-06T08:00:00"))
@@ -186,8 +187,6 @@ def test_refresh_portfolio_aggregation_and_backfill(admin_c, monkeypatch):
         pts = {"SYM1": [(mond(y1, m1), 10.0), (mond(y2, m2), 11.0)],
                "SYM2": [(mond(y1, m1), 20.0), (mond(y2, m2), 22.0)]}
         return {"points": pts[symbol]}
-    monkeypatch.setattr(app, "fetch_quote", fake_quote)
-    monkeypatch.setattr(app, "_yahoo_chart", fake_chart)
     monkeypatch.setattr(markets, "fetch_quote", fake_quote)
     monkeypatch.setattr(markets, "_yahoo_chart", fake_chart)
 
@@ -195,7 +194,7 @@ def test_refresh_portfolio_aggregation_and_backfill(admin_c, monkeypatch):
     assert r.status_code == 200, r.text
     st = r.json()["status"]
     assert any(s["id"] == aid and s["value"] == pytest.approx(198.0) for s in st), st  # 10×11+4×22
-    conn = app.db_main()
+    conn = db_main()
     try:
         rows = conn.execute(
             "SELECT val_date, value FROM valuations WHERE account_id=? ORDER BY val_date",
@@ -210,7 +209,7 @@ def test_refresh_portfolio_aggregation_and_backfill(admin_c, monkeypatch):
     assert len(by_d) == 3
 
     # ligne au cours introuvable → pas de valorisation partielle (honnête)
-    conn = app.db_main()
+    conn = db_main()
     try:
         conn.execute("DELETE FROM valuations WHERE account_id=?", (aid,))
         conn.commit()
@@ -218,7 +217,6 @@ def test_refresh_portfolio_aggregation_and_backfill(admin_c, monkeypatch):
         conn.close()
     def fake_quote2(symbol, asset_class):
         return None if symbol == "SYM2" else {"price": 11.0, "currency": "EUR"}
-    monkeypatch.setattr(app, "fetch_quote", fake_quote2)
     monkeypatch.setattr(markets, "fetch_quote", fake_quote2)
     r = m.post("/api/refresh-prices")
     assert any(s["id"] == aid and "cours" in s["error"] for s in r.json()["status"])

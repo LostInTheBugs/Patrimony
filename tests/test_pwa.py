@@ -12,6 +12,7 @@ os.environ["SEED_DEMO"] = "0"
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src import config
 
 
 def test_manifest_pwa():
@@ -28,7 +29,7 @@ def test_service_worker_versioned_and_api_never_cached():
     r = TestClient(app.app).get("/sw.js")
     assert r.status_code == 200
     body = r.text
-    assert "patrimony-" + app.VERSION in body  # nom de cache versionné
+    assert "patrimony-" + config.VERSION in body  # nom de cache versionné
     assert "skipWaiting" in body
     assert "/api/" in body and "return;" in body  # l'API n'est jamais mise en cache
     # le manifest référence des icônes qui existent

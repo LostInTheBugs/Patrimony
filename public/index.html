@@ -2468,6 +2468,11 @@ function openModal(html, wide) {
 }
 function closeModal() { $('modal').classList.add('hidden'); }
 $('modal').addEventListener('click', ev => { if (ev.target === $('modal')) closeModal(); });
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Escape' || $('modal').classList.contains('hidden')) return;
+  const cancel = $('modalCard').querySelector('.modal-actions [id$="Cancel"]');
+  cancel ? cancel.click() : closeModal();
+});
 
 function openAccountModal(id) {
   const a = id ? ACCOUNTS.find(x => x.id===id) : null;

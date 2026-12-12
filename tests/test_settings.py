@@ -19,6 +19,7 @@ os.environ["VAULT_IDLE_MIN"] = "0"
 from fastapi.testclient import TestClient  # noqa: E402
 
 import src.app as app  # noqa: E402
+from src import config
 
 
 def _login(c, user, pwd):
@@ -145,7 +146,7 @@ def test_settings_protected_vivant_dans_le_coffre():
     assert c.get("/api/settings").json()["tax_tmi_lu"] == 33.0
     # la base principale ne contient AUCUN settings du protected
     import sqlite3
-    conn = sqlite3.connect(os.path.join(app.DATA_DIR, "app.db"))
+    conn = sqlite3.connect(os.path.join(config.DATA_DIR, "app.db"))
     n = conn.execute("SELECT COUNT(*) FROM settings WHERE member='set-vault'").fetchone()[0]
     conn.close()
     assert n == 0

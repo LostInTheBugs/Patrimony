@@ -19,7 +19,8 @@ os.environ["VAULT_IDLE_MIN"] = "0"
 
 import pytest
 
-import src.app as app
+import src.app  # noqa: F401  (boot : init_db() s'exécute à l'import)
+from src.db import init_db
 from src import config
 
 PWD = "member-pass-2026"
@@ -72,7 +73,7 @@ def test_migrate_v010_to_v012(scratch_dir):
     c.commit()
     c.close()
 
-    app.init_db()
+    init_db()
 
     c = sqlite3.connect(os.path.join(scratch_dir, "app.db"))
     c.row_factory = sqlite3.Row
@@ -99,7 +100,7 @@ def test_migrate_ancient_schema_backfills(scratch_dir):
     INSERT INTO accounts (name, asset_class) VALUES ('Ancien compte','epargne');
     """)
 
-    app.init_db()
+    init_db()
 
     c = sqlite3.connect(os.path.join(scratch_dir, "app.db"))
     c.row_factory = sqlite3.Row
@@ -114,8 +115,8 @@ def test_migrate_ancient_schema_backfills(scratch_dir):
 
 
 def test_fresh_boot_seeds_admin_and_stays_idempotent(scratch_dir):
-    app.init_db()
-    app.init_db()  # re-boot : aucune erreur, données intactes
+    init_db()
+    init_db()  # re-boot : aucune erreur, données intactes
     c = sqlite3.connect(os.path.join(scratch_dir, "app.db"))
     n = c.execute("SELECT COUNT(*) FROM users WHERE username='admin' AND role='admin'").fetchone()[0]
     assert n == 1

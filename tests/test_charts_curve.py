@@ -27,6 +27,7 @@ os.environ["PAT_CRYPTO_AUTO"] = "0"
 from fastapi.testclient import TestClient  # noqa: E402
 
 import src.app as app  # noqa: E402
+from src import config
 
 PWD = "curve-pass-2026-long"
 
@@ -94,7 +95,7 @@ def _impute(c, tx, item, category="maintenance"):
 
 
 def _raw_conn():
-    conn = sqlite3.connect(app.DB_PATH)
+    conn = sqlite3.connect(config.DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn

@@ -9,8 +9,9 @@ refresh prix (logique métier pure).
 import datetime
 import sqlite3
 
-from src import app as appmod
 from src.schema import schema_data
+import src.routes.markets as markets
+import src.routes.family as family
 
 
 def _conn() -> sqlite3.Connection:
@@ -75,7 +76,7 @@ def test_inv_flows_wrappers_dividends_and_ytd():
               " VALUES (?,?,?)", (p, "2025-06-01", 2.9))
     c.commit()
 
-    fl = appmod._inv_flows(c, ["alice"], ("pea", "cto"))
+    fl = markets._inv_flows(c, ["alice"], ("pea", "cto"))
     assert set(fl) == {pea, cto} and av not in fl
     assert fl[pea]["inflow"] == 10000
     assert fl[pea]["outflow"] == 700
@@ -84,8 +85,8 @@ def test_inv_flows_wrappers_dividends_and_ytd():
     assert fl[cto]["dividends_total"] == round(12 * (3.2 + 2.9), 2)
     assert fl[cto]["dividends_ytd"] == round(12 * 3.2, 2)
     # flux AV exclus du scope pea/cto
-    assert av not in appmod._inv_flows(c, ["alice"], ("av",)) or True
-    assert pea not in appmod._inv_flows(c, ["alice"], ("av",))
+    assert av not in markets._inv_flows(c, ["alice"], ("av",)) or True
+    assert pea not in markets._inv_flows(c, ["alice"], ("av",))
 
 
 def test_inv_row_value_cost_gain_and_positions():
@@ -99,12 +100,12 @@ def test_inv_row_value_cost_gain_and_positions():
     c.execute("INSERT INTO prices (symbol, price, currency, ts)"
               " VALUES ('AI.PA', 168.4, '', '2026-09-01T00:00:00Z')")
     c.commit()
-    latest = appmod._latest_valuations(c)
-    txns = appmod._txn_summary(c)
-    flows = appmod._inv_flows(c, ["alice"], ("cto",))
+    latest = family._latest_valuations(c)
+    txns = family._txn_summary(c)
+    flows = markets._inv_flows(c, ["alice"], ("cto",))
     row = c.execute("SELECT * FROM accounts WHERE id=?", (aid,)).fetchone()
     assert row is not None
-    out = appmod._inv_row(c, row, latest, txns, flows, [], True)
+    out = markets._inv_row(c, row, latest, txns, flows, [], True)
     assert out["value"] == round(5000 * 1.2, 2)          # dernière valo compte
     assert out["cost"] == 4900                            # deposits − withdrawals
     assert out["gain"] == round(out["value"] - 4900, 2)
@@ -127,12 +128,12 @@ def test_inv_row_no_cost_no_gain_and_currency_conv():
               " VALUES (?, '2026-09-01', 11000, 'manual')", (aid,))
     aid2 = _acc(c, "alice", "AV XXX", "epargne", "av", 5000, ccy="XXX")
     c.commit()
-    latest = appmod._latest_valuations(c)
-    txns = appmod._txn_summary(c)
-    flows = appmod._inv_flows(c, ["alice"], ("av",))
+    latest = family._latest_valuations(c)
+    txns = family._txn_summary(c)
+    flows = markets._inv_flows(c, ["alice"], ("av",))
     row = c.execute("SELECT * FROM accounts WHERE id=?", (aid,)).fetchone()
     assert row is not None
-    out = appmod._inv_row(c, row, latest, txns, flows, [], False)
+    out = markets._inv_row(c, row, latest, txns, flows, [], False)
     assert abs(out["value"] - 11000 / 1.08) < 0.01       # USD → EUR
     assert abs(out["cost"] - 10000 / 1.08) < 0.01
     assert out["gain"] is not None
@@ -140,7 +141,7 @@ def test_inv_row_no_cost_no_gain_and_currency_conv():
     row2 = c.execute("SELECT * FROM accounts WHERE id=?", (aid2,)).fetchone()
     assert row2 is not None
     missing = []
-    out2 = appmod._inv_row(c, row2, latest, txns, flows, missing, False)
+    out2 = markets._inv_row(c, row2, latest, txns, flows, missing, False)
     assert out2 is None and missing == ["AV XXX"]
 
 
@@ -154,15 +155,15 @@ def test_inv_totals_and_no_double_count():
     c.execute("INSERT INTO valuations (account_id, val_date, value, source)"
               " VALUES (?, '2026-09-01', 2400, 'manual')", (a2,))
     c.commit()
-    latest = appmod._latest_valuations(c)
-    txns = appmod._txn_summary(c)
-    flows = appmod._inv_flows(c, ["alice"], ("pea",))
+    latest = family._latest_valuations(c)
+    txns = family._txn_summary(c)
+    flows = markets._inv_flows(c, ["alice"], ("pea",))
     accs = []
     for r in c.execute("SELECT * FROM accounts WHERE wrapper='pea'").fetchall():
-        out = appmod._inv_row(c, r, latest, txns, flows, [], True)
+        out = markets._inv_row(c, r, latest, txns, flows, [], True)
         if out:
             accs.append(out)
-    tot = appmod._inv_totals(accs)
+    tot = markets._inv_totals(accs)
     assert tot["value"] == 12000 and tot["count"] == 2
     assert tot["gain"] == round(12000 - 10000, 2)
     # les dividendes cumulés d'un compte ne comptent pas dans le gain
@@ -182,5 +183,5 @@ def test_seed_demo_invest_markers():
     c.execute("INSERT INTO prices (symbol, price, currency, ts)"
               " VALUES ('AI.PA', 168.4, '', '2026-09-01T00:00:00Z')")
     c.commit()
-    fl = appmod._inv_flows(c, ["demo"], ("cto",))
+    fl = markets._inv_flows(c, ["demo"], ("cto",))
     assert fl[aid]["dividends_ytd"] == round(12 * 3.2, 2)

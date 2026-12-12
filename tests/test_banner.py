@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src import config
 
 
 @pytest.fixture(scope="module")
@@ -29,4 +30,4 @@ def test_version_disclaimer_empty_by_default(client):
     os.environ.pop("DISCLAIMER", None)
     d = client.get("/api/version").json()
     assert d["disclaimer"] is None
-    assert re.fullmatch(r"\d{4}\.\d{2}\.\d{3}(-c\d+)?", app.VERSION), app.VERSION
+    assert re.fullmatch(r"\d{4}\.\d{2}\.\d{3}(-c\d+)?", config.VERSION), config.VERSION

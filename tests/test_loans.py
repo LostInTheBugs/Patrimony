@@ -24,6 +24,7 @@ os.environ["SEED_DEMO"] = "0"
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src import config
 import src.loans as loans
 import src.transfer as transfer
 
@@ -76,7 +77,7 @@ def _summary(c):
 
 def _raw_conn():
     """Connexion SQLite directe sur la base partagée (écritures legacy)."""
-    conn = sqlite3.connect(app.DB_PATH)
+    conn = sqlite3.connect(config.DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")  # même contrat que db() (cascade)
     return conn

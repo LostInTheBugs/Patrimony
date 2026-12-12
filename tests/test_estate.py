@@ -31,6 +31,7 @@ os.environ["PAT_CRYPTO_AUTO"] = "0"
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src import config
 import src.estate as estate
 import src.transfer as transfer
 
@@ -112,7 +113,7 @@ def _mk_expense(c, cash_id, d, amount, note="Dépense"):
 
 
 def _raw_conn():
-    conn = sqlite3.connect(app.DB_PATH)
+    conn = sqlite3.connect(config.DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
