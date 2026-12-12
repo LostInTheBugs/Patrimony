@@ -2,7 +2,7 @@
 
 All notable changes to Patrimony are documented in this file.
 
-## [Unreleased]
+## [2026.12.001] — 2026-12-12
 
 ### Added
 
@@ -13,6 +13,30 @@ All notable changes to Patrimony are documented in this file.
   link to the release.
 - **Release workflow** — pushing a `YYYY.MM.NNN` tag publishes the GitHub
   Release, with notes taken from this changelog.
+
+### Security
+
+- **Content-Security-Policy and hardening headers** on every response
+  (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`,
+  `form-action 'self'`), plus `X-Content-Type-Options: nosniff` and
+  `Referrer-Policy: same-origin`.
+- **Origin check (CSRF)** on POST/PUT/PATCH/DELETE: a request whose `Origin`
+  does not match the host is refused (403) unless it carries a bearer token.
+- **PBKDF2 raised to 600,000 iterations**, stored in the hash; existing
+  120,000-iteration hashes still verify and are re-hashed at the next login.
+
+### Changed
+
+- `src/app.py` split into FastAPI routers (`src/routes/`, one per domain) and
+  shared modules (`config`, `db`, `security`, `models`, `errors`, `static`);
+  no behaviour change, same 117 routes.
+- Python 3.11 or later is now required (clear error at start-up otherwise).
+
+### Fixed
+
+- Tests no longer depend on the current date (estate resale and Monte-Carlo
+  cache tests); update tests no longer depend on the installed version.
+  Tests: 272/272.
 
 ## [2026.09.074] — 2026-09-13
 
