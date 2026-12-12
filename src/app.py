@@ -24,90 +24,41 @@ if sys.version_info < (3, 11):
         "sqlite3.Connection.serialize(), absent avant Python 3.11."
     )
 
-import calendar
-import hashlib
 import json
 import os
-import random
-import re
-import secrets
-import sqlite3
-import sys
 import threading
-import time
-import urllib.parse
-import urllib.request
-from contextvars import ContextVar
-from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
 from src.routes.fx import router as fx_router
 from src.routes.positions import router as positions_router
 from src.routes.pwa import router as pwa_router
-from src.routes.system import _get_settings, router as system_router
+from src.routes.system import router as system_router
 from src.routes.transactions import router as transactions_router
-from src.routes.income import _freq_months, router as income_router
+from src.routes.income import router as income_router
 from src.routes.backup import router as backup_router
-from src.routes.family import _latest_valuations, _txn_summary, router as family_router
-from src.routes.accounts import _pos_quote_eur, _positions_payload, router as accounts_router
+from src.routes.family import router as family_router
+from src.routes.accounts import router as accounts_router
 from src.routes.loans import router as loans_router
 from src.routes.loc import router as loc_router
 from src.routes.simulations import router as simulations_router
 from src.routes.analytics import router as analytics_router
 from src.routes.tco import router as tco_router
 from src.routes.cw import router as cw_router
-from src.routes.markets import _inv_flows, _inv_row, _inv_totals, router as markets_router
+from src.routes.markets import router as markets_router
 from src.routes.vault import router as vault_router
 from src.routes.auth import router as auth_router
 from src.routes.crowdfund import router as crowdfund_router
 from src.routes.update import router as update_router
 from src.services import updates
 from src.static import NoCacheStatic
-from pydantic import BaseModel
-from starlette.concurrency import run_in_threadpool
-from src.backup_crypto import decrypt_bytes, encrypt_bytes
-from src.tax import compute as tax_compute
-from src.tax import TaxInput
-from src import fire
-from src import fx
-from src import l10n
-from src import mc
-from src import transfer
-from src import vault
-from src.schema import schema_data
-from src import bench
-from src import crowdfund
 from src import crypto
-from src import estate
-from src import loans
-from src import sim
-
-from src.config import ALL_SETTING_DEFAULTS, BASE_DIR, CLASSES, CLASS_KEYS, CLASS_META, COOKIE, COOKIE_SECURE, CRYPTO_AUTO_CLASSES, CRYPTO_COINGECKO, CSP, DATA_DIR, DB_PATH, FIRE_SETTING_DEFAULTS, FIRE_SETTING_RANGES, FX_META, FX_SUPPORTED, KIND_LABELS, KIND_SIGN, LOGIN_MAX_FAILS, LOGIN_MAX_FAILS_USER, LOGIN_WINDOW_SEC, MIN_PASSWORD_LEN, PORT, PUBLIC_DIR, SEED_DEMO, TAX_SETTING_DEFAULTS, TAX_SETTING_KEYS, TTL_DAYS, USERNAME_RE, VERSION, YAHOO_UA
+from src import l10n
+from src import vault
+from src.config import COOKIE, CSP, DB_PATH, PUBLIC_DIR
 from src.errors import ScopeError, TokenScopeDenied, VaultLocked
-from src.db import _CTX, _admin_username, _seed_demo, db, db_main, init_db
-from src.security import DUMMY_STORED, PBKDF2_ITERATIONS, PBKDF2_LEGACY_ITERATIONS, _AUDIT_AUTH_EVENTS, _LOGIN_FAILS, _LOGIN_GUARD, _audit, _audit_mode, _audit_mode_cache, _guard_owned_account, _hash, _login_ban_response, _login_clear, _login_ratelimited, _login_record_fail, _me, _member_target, _mk_session, _need, _need_main, _needs_rehash, _owner_clause, _parse_stored, _verify, _visible_owners
-from src.models import AccountIn, CfImportIn, CfPlatformIn, CfProjectIn, CfSyncBodyIn, DividendIn, EncIn, FamilyIn, FamilyPwdIn, LoanIn, LocContractIn, LocPaymentIn, LoginIn, PositionIn, PwdIn, RecoveryArmIn, RecoveryIn, RecoveryStartIn, RuleIn, SettingsIn, TcoImputeIn, TcoItemIn, TokenIn, TxCsvIn, TxIn, ValIn, VaultInitIn, VaultOpenIn
-from src.services.quotes import _coingecko_price, _http_json, _yahoo_chart, fetch_quote
-
-
-# ---------------------------------------------------------------- db
-# État des coffres ouverts (mono-process) : vit dans src/vault.py —
-# alias ci-dessous pour les routes et les tests white-box (même objet).
-_VAULTS = vault.VAULTS
-_VAULT_GUARD = vault.GUARD
-
-
-# ---------------------------------------------------------------- demo
-
-
-def _add_months(_y: int, m: int) -> date:
-    base = date.today().replace(day=1)
-    y = base.year + (base.month - 1 + m) // 12
-    mo = (base.month - 1 + m) % 12 + 1
-    return date(y, mo, 1)
+from src.db import db_main, init_db
 
 
 # ---------------------------------------------------------------- coffres (comptes protégés)
@@ -139,8 +90,8 @@ async def _vault_ctx_mw(request: Request, call_next):
             except Exception:
                 row = None
             if row:
-                with _VAULT_GUARD:
-                    v = _VAULTS.get(row["username"])
+                with vault.GUARD:
+                    v = vault.VAULTS.get(row["username"])
                     if v is not None and token in v["sessions"]:
                         v["conn"].rollback()  # annule d'éventuels résidus non commités
                         vault.flush(row["username"], v, conn)
@@ -240,24 +191,6 @@ async def _ts_h(_req, _exc):
 @app.exception_handler(ScopeError)
 async def _scope_err(_req, exc):
     return JSONResponse({"detail": exc.detail}, status_code=exc.status)
-
-
-# ---------------------------------------------------------------- helpers métier
-def _month_bounds(ym: str) -> str:
-    y, m = int(ym[:4]), int(ym[5:7])
-    return f"{ym}-{calendar.monthrange(y, m)[1]:02d}"
-
-
-def _parse_ym(ym: str) -> date:
-    return date(int(ym[:4]), int(ym[5:7]), 1)
-
-
-def _fire_num(q: dict, name: str, default: float) -> float:
-    v = q.get(name, default)
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return default
 
 
 # ---------------------------------------------------------------- positions (portefeuille)
