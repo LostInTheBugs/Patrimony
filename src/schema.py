@@ -346,6 +346,26 @@ def schema_data(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_tco_imp_owner ON tco_imputations(owner);
         CREATE INDEX IF NOT EXISTS idx_tco_imp_item ON tco_imputations(item_id);
+        CREATE TABLE IF NOT EXISTS goals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner TEXT NOT NULL,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'custom',        -- custom | property | emergency | fire
+            target_amount REAL NOT NULL DEFAULT 0,      -- EUR ; 0 autorisé pour emergency/fire (cible calculée)
+            target_date TEXT,                           -- AAAA-MM-JJ ou NULL
+            scope TEXT NOT NULL DEFAULT 'all',          -- all | classes | accounts
+            classes TEXT DEFAULT '',                    -- clés CLASS_KEYS séparées par des virgules
+            account_ids TEXT DEFAULT '',                -- ids séparés par des virgules
+            include_debts INTEGER DEFAULT 0,            -- déduire les crédits (voir §2)
+            family INTEGER DEFAULT 0,                   -- admin : comptes de toute la famille
+            monthly_contribution REAL NOT NULL DEFAULT 0,
+            return_pct REAL,                            -- NULL = settings fire_return
+            notes TEXT DEFAULT '',
+            active INTEGER DEFAULT 1,
+            created_at TEXT DEFAULT (datetime('now')),
+            updated_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_goals_owner ON goals(owner);
         """
     )
     for col, ddl in (
