@@ -50,7 +50,6 @@ $('oCfClear').onclick = async () => {
   load();
 };
 
-load();
 function fmtDate(iso) {
   if (!iso) return '—';
   return new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
@@ -166,38 +165,87 @@ async function testMap(i) {
   }
 }
 
+// Autorisation d'accès à l'instance. Sans elle, Chrome applique CORS aux
+// requêtes de l'extension et le serveur (sans en-têtes CORS) est injoignable :
+// « Failed to fetch ». Elle est propre à chaque origine (schéma + hôte + port) :
+// passer de http://…:8020 à https://…:8443 exige une nouvelle autorisation.
+// chrome.permissions.request doit être appelé pendant le geste utilisateur,
+// donc AVANT tout autre await dans le gestionnaire de clic.
+function requestInstancePerm(origin) {
+  return chrome.permissions.request({ origins: [origin + '/*'] })
+    .then(ok => ({ ok, error: null }))
+    .catch(e => ({ ok: false, error: e && e.message ? e.message : String(e) }));
+}
+
+async function describeFailure(origin, e) {
+  const has = await chrome.permissions.contains({ origins: [origin + '/*'] }).catch(() => false);
+  if (!has) return 'autorisation d\'accès à ' + origin + ' non accordée à l\'extension (cliquez à nouveau et acceptez la demande de Chrome)';
+  if (origin.startsWith('https:')) {
+    return 'serveur injoignable (' + e.message + ') — vérifiez que ' + origin + ' s\'ouvre sans alerte de certificat dans un onglet de ce navigateur, et que le port est le bon';
+  }
+  return 'serveur injoignable (' + e.message + ') — instance démarrée ? URL et port corrects ?';
+}
+
+function describeHttp(status, detail) {
+  if (status === 401) return 'jeton refusé (HTTP 401) — jeton invalide, expiré ou révoqué : créez-en un nouveau dans Patrimony → Paramètres → Accès API';
+  if (status === 403) return 'accès refusé (HTTP 403' + (detail ? ' : ' + detail : '') + ') — portée du jeton ? (utilisez un jeton « Capture »)';
+  return 'HTTP ' + status + (detail ? ' : ' + detail : '');
+}
+
+async function testConnection(origin, token) {
+  let r;
+  try {
+    r = await fetch(origin + '/api/accounts', { headers: { 'Authorization': 'Bearer ' + token } });
+  } catch (e) {
+    return { ok: false, msg: await describeFailure(origin, e) };
+  }
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}));
+    return { ok: false, msg: describeHttp(r.status, typeof d.detail === 'string' ? d.detail : '') };
+  }
+  const d = await r.json().catch(() => ({}));
+  const n = (d.accounts || []).filter(a => a.valuation_mode !== 'auto').length;
+  return { ok: true, msg: n + ' actif(s) manuel(s) capturables' };
+}
+
 $('oTest').onclick = async () => {
   const origin = normalizeUrl($('oUrl').value);
+  const token = ($('oToken').value || '').trim();
   if (!origin) { setStatus('❌ URL invalide (http/https requise)', 'err'); return; }
-  if (($('oToken').value || '').length < 20) { setStatus('❌ Jeton manquant ou trop court', 'err'); return; }
+  if (token.length < 20) { setStatus('❌ Jeton manquant ou trop court', 'err'); return; }
+  const perm = await requestInstancePerm(origin);  // 1er await : geste utilisateur conservé
+  if (!perm.ok) {
+    setStatus('❌ Autorisation d\'accès à ' + origin + ' refusée' + (perm.error ? ' (' + perm.error + ')' : '') + ' — l\'extension ne peut pas joindre l\'instance sans elle.', 'err');
+    return;
+  }
   setStatus('Test en cours…');
-  try {
-    const r = await fetch(origin + '/api/accounts', { headers: { 'Authorization': 'Bearer ' + $('oToken').value.trim() } });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
-    const n = (d.accounts || []).filter(a => a.valuation_mode !== 'auto').length;
-    setStatus('✅ Connexion OK — ' + n + ' actif(s) manuel(s) capturables.', 'ok');
+  const res = await testConnection(origin, token);
+  if (res.ok) {
+    setStatus('✅ Connexion OK — ' + res.msg + '. Pensez à « Enregistrer ».', 'ok');
     await refreshAccounts();
-  } catch (e) {
-    setStatus('❌ Échec : ' + e.message + ' (URL correcte ? jeton valide ? instance joignable ?)', 'err');
+  } else {
+    setStatus('❌ Échec : ' + res.msg, 'err');
   }
 };
 
 $('oSave').onclick = async () => {
   const origin = normalizeUrl($('oUrl').value);
   if (!origin) { setStatus('❌ URL invalide', 'err'); return; }
+  const perm = await requestInstancePerm(origin);  // avant tout autre await (geste utilisateur)
   await chrome.storage.local.set({
     url: origin,
     token: $('oToken').value.trim(),
     note: $('oNote').value.trim().slice(0, 100),
   });
-  let permOk = true;
-  try { await chrome.permissions.request({ origins: [origin + '/*'] }); } catch { permOk = false; }
-  setStatus(permOk
-    ? '✅ Enregistré — autorisation d\'accès à ' + origin + ' accordée.'
-    : '⚠️ Enregistré, mais autorisation d\'accès refusée : l\'envoi échouera.', 'ok');
-  refreshAccounts();
-  load();
+  if (!perm.ok) {
+    setStatus('⚠️ Enregistré, mais autorisation d\'accès à ' + origin + ' refusée' + (perm.error ? ' (' + perm.error + ')' : '') + ' : l\'envoi échouera. Cliquez à nouveau sur « Enregistrer » et acceptez.', 'err');
+    return;
+  }
+  const res = await testConnection(origin, $('oToken').value.trim());
+  setStatus(res.ok
+    ? '✅ Enregistré — connexion à ' + origin + ' OK (' + res.msg + ').'
+    : '⚠️ Enregistré, mais la connexion échoue : ' + res.msg, res.ok ? 'ok' : 'err');
+  await load();
 };
 
 load();
