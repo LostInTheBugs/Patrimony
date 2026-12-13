@@ -2,6 +2,15 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Security
+
+- **Trusted origins must use HTTPS too when `COOKIE_SECURE=1`**: an `http://`
+  entry in `TRUSTED_ORIGINS` no longer bypasses the HTTPS requirement of the
+  CSRF check. Invalid entries (other scheme, path, query, fragment, userinfo,
+  or `http://` behind TLS) are dropped at startup with a warning on stderr.
+
 ## [2026.12.003] — 2026-12-13
 
 ### Security

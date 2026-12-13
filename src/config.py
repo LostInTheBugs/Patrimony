@@ -3,6 +3,7 @@ from pathlib import Path
 from src import fx
 import os
 import re
+import sys
 
 
 FX_SUPPORTED = fx.SUPPORTED  # liste canonique des devises (module src/fx.py)
@@ -17,7 +18,35 @@ SEED_DEMO = os.environ.get("SEED_DEMO", "0") == "1"
 # Origines supplémentaires acceptées par le contrôle CSRF (origines complètes,
 # séparées par des virgules, ex. « https://patrimony.lan,https://pat.example »).
 # Vide par défaut : seule l'origine qui correspond à l'en-tête Host passe.
-TRUSTED_ORIGINS = [o.strip().rstrip("/").lower() for o in os.environ.get("TRUSTED_ORIGINS", "").split(",") if o.strip()]
+# https:// obligatoire quand COOKIE_SECURE=1.
+def _parse_trusted_origins(raw: str, require_https: bool) -> list[str]:
+    """Normalise TRUSTED_ORIGINS et écarte, avec un avertissement sur stderr,
+    les entrées inutilisables : schéma autre que http/https, sans hôte, avec
+    chemin, query, fragment ou userinfo, et les http:// quand require_https
+    (COOKIE_SECURE=1)."""
+    from urllib.parse import urlsplit
+    out = []
+    for entry in raw.split(","):
+        o = entry.strip().rstrip("/").lower()
+        if not o:
+            continue
+        try:
+            u = urlsplit(o)
+            u.port
+        except ValueError:
+            u = None
+        if (u is None or u.scheme not in ("http", "https") or not u.hostname
+                or u.path or u.query or u.fragment or "@" in u.netloc):
+            print(f"TRUSTED_ORIGINS : entrée ignorée (origine invalide) : {entry.strip()!r}", file=sys.stderr)
+            continue
+        if require_https and u.scheme != "https":
+            print(f"TRUSTED_ORIGINS : entrée ignorée (https exigé avec COOKIE_SECURE=1) : {entry.strip()!r}", file=sys.stderr)
+            continue
+        out.append(o)
+    return out
+
+
+TRUSTED_ORIGINS = _parse_trusted_origins(os.environ.get("TRUSTED_ORIGINS", ""), COOKIE_SECURE)
 VERSION = (BASE_DIR / "VERSION").read_text().strip() if (BASE_DIR / "VERSION").exists() else "0.0.0"
 COOKIE = "pat_session"
 TTL_DAYS = 30

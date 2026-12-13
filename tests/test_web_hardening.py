@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient
 import src.app as app
 from src.db import db_main
 from src import security
+from src import config
 
 ADMIN = ("admin", "admin-test-2026")
 
@@ -203,6 +204,23 @@ def test_origin_allowed_requires_https_behind_tls_and_trusted_list():
                                    trusted=["https://pat.example"])
     assert not security.origin_allowed("https://other.example", "patrimony:8020",
                                        trusted=["https://pat.example"])
+
+
+def test_trusted_origin_cannot_bypass_https():
+    trusted = ["http://pat.example"]
+    assert security.origin_allowed("http://pat.example", "patrimony:8020",
+                                   trusted=trusted, require_https=True) is False
+    assert security.origin_allowed("http://pat.example", "patrimony:8020",
+                                   trusted=trusted, require_https=False) is True
+    assert security.origin_allowed("https://pat.example", "patrimony:8020",
+                                   trusted=["https://pat.example"], require_https=True) is True
+
+
+def test_parse_trusted_origins_filters_invalid_entries(capsys):
+    raw = "https://a.example, http://b.example ,ftp://c, https://d.example/x, https://user@e.example,"
+    assert config._parse_trusted_origins(raw, True) == ["https://a.example"]
+    assert "http://b.example" in capsys.readouterr().err
+    assert config._parse_trusted_origins(raw, False) == ["https://a.example", "http://b.example"]
 
 
 def test_mutation_foreign_port_rejected():
