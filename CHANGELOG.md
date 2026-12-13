@@ -2,6 +2,22 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Monthly review**: a per-month balance sheet that explains the change in
+  net worth through deposits, withdrawals, income and expenses, together with
+  the market effect, the FX effect and the debt movement, so every part of the
+  delta is accounted for. The panel sits at the top of the Evolution page,
+  with month-by-month navigation (◀ ▶); the figures come from
+  `GET /api/review?ym=YYYY-MM`.
+- **Month-over-month and year-over-year views**: each month is compared with
+  the previous month (M-1) and the same month last year (N-1), and the
+  transactions behind the figures can be inspected in detail.
+- **Discreet mode**: applies to the review — amounts are masked (•••) while
+  percentages stay visible.
+
 ## [2026.12.005] — 2026-12-13
 
 ### Fixed

@@ -33,6 +33,12 @@ class, multi-year history) is hosted for review:
   crypto via CoinGecko — symbol + quantity, monthly history backfill)
 - **Transactions** per asset (deposits, withdrawals, income, expenses):
   they become the source of truth for the invested cost
+- **Monthly review**: month-by-month balance sheet on the Evolution page,
+  explaining the change in net worth — deposits, withdrawals, income and expenses, market and FX
+  effects, and debt movement — with comparisons against the previous month
+  and the same month last year, a detailed view of the underlying
+  transactions, and amounts masked in discreet mode (percentages stay
+  visible)
 - **Passive income tracking**: recurring rules (monthly/quarterly/yearly/
   custom), 12-month expected-income calendar, actual income chart
 - **Index comparison**: S&P 500, Nasdaq, MSCI World, STOXX 600, CAC 40,
