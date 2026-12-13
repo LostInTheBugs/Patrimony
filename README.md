@@ -39,6 +39,11 @@ class, multi-year history) is hosted for review:
   and the same month last year, a detailed view of the underlying
   transactions, and amounts masked in discreet mode (percentages stay
   visible)
+- **Data reliability**: per-account freshness score weighted by its value —
+  stale, missing and manual vs automatic accounts with their last-update
+  dates, plus a "to verify" list (missing exchange rates, stale prices,
+  suspicious jumps, missing acquisition cost), exposed via
+  `GET /api/reliability`
 - **Passive income tracking**: recurring rules (monthly/quarterly/yearly/
   custom), 12-month expected-income calendar, actual income chart
 - **Index comparison**: S&P 500, Nasdaq, MSCI World, STOXX 600, CAC 40,
