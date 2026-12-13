@@ -1,0 +1,247 @@
+"""Moteur de fiabilité des données (R1, SPEC-fiabilite.md §1).
+
+Répond à « quelles données sont périmées, manquantes, saisies à la main ou
+mises à jour automatiquement ? » pour les comptes actifs d'une liste de
+proprio : dernière valorisation, seuil de péremption par classe d'actif et
+par origine (manual/auto), taux de change manquants ou périmés, prix
+manquants ou périmés, sauts de valeur suspects.
+
+Domaine PUR : aucune dépendance vers FastAPI ni src/app.py — la connexion
+est passée en paramètre (row_factory sqlite3.Row côté appelant). Lecture
+seule : aucune écriture en base, aucun appel réseau — les taux sont lus
+dans fx_rates via src/fx.lookup (« 1 EUR = X devises », valeur EUR =
+native / rate).
+"""
+
+from datetime import date
+
+from src import fx
+
+# Seuil de péremption (jours) de la saisie manuelle, par classe d'actif.
+STALE_DAYS = {"comptes": 45, "epargne": 45, "bourse": 45, "immobilier": 400,
+              "crowdfunding": 45, "crypto": 30, "metaux": 120, "divers": 200}
+STALE_DAYS_AUTO = 7          # comptes valuation_mode='auto' ou dernière source cw/cf/auto
+STALE_DEFAULT = 90           # classe inconnue
+FX_STALE_DAYS = 10
+PRICE_STALE_DAYS = 7
+JUMP_PCT = 50                # écart dernière/avant-dernière valo, en %
+AUTO_SOURCES = {"auto", "cw", "cf"}
+
+# Classes pour lesquelles le coût d'acquisition n'est pas attendu :
+# pas d'issue `no_cost_basis`.
+_NO_COST_BASIS_EXEMPT = ("comptes", "epargne", "crowdfunding")
+
+_SEVERITY = {"missing": 3, "stale": 2, "warn": 1, "ok": 0}
+
+
+def _parse_date(s) -> date | None:
+    """Date ISO ou datetime ISO → date (comparaison sur [:10]), None sinon."""
+    if not s:
+        return None
+    try:
+        return date.fromisoformat(str(s)[:10])
+    except ValueError:
+        return None
+
+
+def data_health(conn, owners: list[str], today: date | None = None) -> dict:
+    """Tableau de fiabilité des comptes actifs de `owners` (SPEC §1).
+
+    `today` défaut date.today(). Retourne un dict : `today`, `score`
+    (part EUR des comptes « ok », 1 décimale, null si aucune valeur
+    connue), `counts`, `by_origin`, `oldest`, `fx` (une entrée par devise
+    ≠ EUR sans override — `stale` vrai même sans aucun taux) et `accounts`
+    trié par severity desc, puis days desc (None en premier), puis name.
+    """
+    today = today or date.today()
+    today_iso = today.isoformat()
+
+    rows = []
+    if owners:
+        ph = ",".join("?" * len(owners))
+        rows = conn.execute(
+            "SELECT id, name, asset_class, currency, fx_override, valuation_mode,"
+            " symbol, cost_basis, open_date, close_date FROM accounts"
+            f" WHERE owner IN ({ph}) AND active=1"
+            " AND (close_date IS NULL OR close_date = '' OR close_date >= ?)",
+            [*owners, today_iso],
+        ).fetchall()
+
+    # Taux de change : calculés une fois par devise ≠ EUR sans override.
+    fx_info: dict[str, dict] = {}
+    for a in rows:
+        ccy = a["currency"] or "EUR"
+        if ccy == "EUR" or a["fx_override"]:
+            continue
+        if ccy not in fx_info:
+            r = conn.execute(
+                "SELECT MAX(rate_date) AS d FROM fx_rates WHERE ccy=?", (ccy,)
+            ).fetchone()
+            last_fx = _parse_date(r["d"] if r else None)
+            days_fx = (today - last_fx).days if last_fx else None
+            fx_info[ccy] = {
+                "ccy": ccy,
+                "last_date": last_fx.isoformat() if last_fx else None,
+                "days": days_fx,
+                "stale": last_fx is None or days_fx > FX_STALE_DAYS,
+            }
+
+    out: list[tuple[int, dict]] = []
+    for a in rows:
+        aid = a["id"]
+        cls = a["asset_class"]
+        ccy = a["currency"] or "EUR"
+        mode = a["valuation_mode"] or "manual"
+        symbol = a["symbol"] or ""
+
+        vals = conn.execute(
+            "SELECT val_date, value, source FROM valuations"
+            " WHERE account_id=? ORDER BY val_date DESC, id DESC LIMIT 2",
+            (aid,),
+        ).fetchall()
+        n_vals = conn.execute(
+            "SELECT COUNT(*) AS n FROM valuations WHERE account_id=?", (aid,)
+        ).fetchone()["n"]
+
+        last_d = _parse_date(vals[0]["val_date"]) if vals else None
+        last_source = vals[0]["source"] if vals else None
+        value = vals[0]["value"] if vals else None
+        days = (today - last_d).days if last_d else None
+
+        origin = "auto" if (mode == "auto" or last_source in AUTO_SOURCES) else "manual"
+        threshold = (STALE_DAYS_AUTO if origin == "auto"
+                     else STALE_DAYS.get(cls, STALE_DEFAULT))
+
+        # Valeur en EUR : EUR → value ; sinon value / rate (None si pas de taux).
+        value_eur = None
+        if value is not None:
+            if ccy == "EUR":
+                value_eur = value
+            else:
+                rate = fx.lookup(conn, ccy, today_iso, a["fx_override"])
+                if rate:
+                    value_eur = value / rate["rate"]
+
+        issues: list[str] = []
+        critical = warn = False
+
+        if not vals:
+            issues.append("no_valuation")          # critique
+            critical = True
+        if last_d and last_d > today:
+            issues.append("future_date")           # critique
+            critical = True
+        if days is not None and days > threshold:
+            issues.append("stale")                 # critique si days > 2× seuil
+            if days > 2 * threshold:
+                critical = True
+            else:
+                warn = True
+        if ccy != "EUR" and not a["fx_override"]:
+            info = fx_info.get(ccy)
+            if info["last_date"] is None:
+                issues.append("fx_missing")        # critique
+                critical = True
+            elif info["stale"]:
+                issues.append("fx_stale")          # avertissement
+                warn = True
+        if mode == "auto":
+            if cls == "bourse":
+                n_pos = conn.execute(
+                    "SELECT COUNT(*) AS n FROM positions"
+                    " WHERE account_id=? AND active=1", (aid,)
+                ).fetchone()["n"]
+                empty = n_pos == 0
+            else:
+                empty = not symbol
+            if empty:
+                issues.append("auto_empty")        # critique
+                critical = True
+        symbols: list[str] = []
+        if origin == "auto":
+            to_check = [symbol] if symbol else []
+            for p in conn.execute(
+                "SELECT symbol FROM positions WHERE account_id=? AND active=1"
+                " AND symbol <> ''", (aid,)
+            ):
+                if p["symbol"] not in to_check:
+                    to_check.append(p["symbol"])
+            for sym in to_check:
+                pr = conn.execute(
+                    "SELECT ts FROM prices WHERE symbol=?", (sym,)
+                ).fetchone()
+                pts = _parse_date(pr["ts"]) if pr else None
+                if pts is None or (today - pts).days > PRICE_STALE_DAYS:
+                    symbols.append(sym)
+            if symbols:
+                issues.append("price_stale")       # avertissement
+                warn = True
+        jump_pct = None
+        if len(vals) == 2 and vals[1]["value"]:
+            pct = abs(value / vals[1]["value"] - 1) * 100
+            if pct > JUMP_PCT:
+                issues.append("jump")              # info
+                jump_pct = round(pct, 1)
+        if cls not in _NO_COST_BASIS_EXEMPT and not a["cost_basis"]:
+            issues.append("no_cost_basis")         # info
+
+        if "no_valuation" in issues:
+            status = "missing"
+        elif critical:
+            status = "stale"
+        elif warn:
+            status = "warn"
+        else:
+            status = "ok"
+
+        out.append((_SEVERITY[status], {
+            "id": aid, "name": a["name"], "cls": cls, "ccy": ccy,
+            "origin": origin, "mode": mode,
+            "last_date": last_d.isoformat() if last_d else None,
+            "last_source": last_source, "days": days, "threshold": threshold,
+            "n_vals": n_vals,
+            "value": round(value, 2) if value is not None else None,
+            "value_eur": round(value_eur, 2) if value_eur is not None else None,
+            "status": status, "issues": issues, "symbols": symbols,
+            "jump_pct": jump_pct,
+        }))
+
+    # Tri : severity desc, puis days desc (None en premier), puis name.
+    out.sort(key=lambda r: (-r[0], r[1]["days"] is not None,
+                            -(r[1]["days"] or 0), r[1]["name"]))
+    accounts_out = [d for _, d in out]
+
+    counts = {"total": len(accounts_out), "ok": 0, "warn": 0, "stale": 0,
+              "missing": 0}
+    for d in accounts_out:
+        counts[d["status"]] += 1
+
+    by_origin = {"auto": {"n": 0, "value_eur": 0.0},
+                 "manual": {"n": 0, "value_eur": 0.0}}
+    total_eur = ok_eur = 0.0
+    for d in accounts_out:
+        grp = by_origin[d["origin"]]
+        grp["n"] += 1
+        if d["value_eur"] is not None:
+            grp["value_eur"] += d["value_eur"]
+            total_eur += d["value_eur"]
+            if d["status"] == "ok":
+                ok_eur += d["value_eur"]
+    for grp in by_origin.values():
+        grp["value_eur"] = round(grp["value_eur"], 2)
+
+    oldest = None
+    dated = [d for d in accounts_out if d["days"] is not None]
+    if dated:
+        o = max(dated, key=lambda d: d["days"])
+        oldest = {"id": o["id"], "name": o["name"], "days": o["days"]}
+
+    return {
+        "today": today_iso,
+        "score": round(ok_eur / total_eur * 100, 1) if total_eur else None,
+        "counts": counts,
+        "by_origin": by_origin,
+        "oldest": oldest,
+        "fx": [fx_info[c] for c in sorted(fx_info)],
+        "accounts": accounts_out,
+    }

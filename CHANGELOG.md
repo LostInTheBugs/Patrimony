@@ -2,6 +2,18 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Data reliability**: a per-account freshness score weighted by the account
+  value, highlighting stale, missing and manual vs automatic accounts with
+  their last-update dates.
+- A **"to verify" list**: missing exchange rates, stale prices, suspicious
+  jumps and missing acquisition cost.
+- New **`GET /api/reliability`** endpoint exposing the computed reliability
+  data.
+
 ## [2026.12.006] — 2026-12-13
 
 ### Added
