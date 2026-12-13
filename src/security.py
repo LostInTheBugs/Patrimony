@@ -103,10 +103,10 @@ def origin_allowed(origin: str, host: str, *, trusted=(), require_https=False) -
     uniquement (https exigé quand COOKIE_SECURE=1, c.-à-d. derrière TLS),
     hôte ET port (port par défaut du schéma si absent) identiques à ceux de
     l'en-tête Host. « null », chemins, userinfo → refus. TRUSTED_ORIGINS
-    permet d'ajouter des origines exactes (reverse proxy qui réécrit Host)."""
+    permet d'ajouter des origines exactes (reverse proxy qui réécrit Host) ;
+    ces origines de confiance passent elles aussi par les contrôles de
+    structure et par l'exigence https quand COOKIE_SECURE=1."""
     o = (origin or "").strip().lower()
-    if o in trusted:
-        return True
     try:
         u = urlsplit(o)
     except ValueError:
@@ -115,6 +115,8 @@ def origin_allowed(origin: str, host: str, *, trusted=(), require_https=False) -
         return False
     if require_https and u.scheme != "https":
         return False
+    if o.rstrip("/") in trusted:
+        return True
     default = _DEFAULT_PORTS[u.scheme]
     o_auth = _split_host(u.netloc, default)
     h_auth = _split_host((host or "").strip(), default)

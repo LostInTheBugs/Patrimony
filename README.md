@@ -107,7 +107,7 @@ class, multi-year history) is hosted for review:
 | `ADMIN_USER` | `admin` | Login username (seeded on first boot) |
 | `ADMIN_PASSWORD` | — (LAN) / `change-me` (démo) | Mot de passe admin (obligatoire sur LAN, requis au premier lancement) — le serveur refuse de démarrer avec `change-me` hors démo |
 | `COOKIE_SECURE` | `0` | Set to `1` behind HTTPS (CSRF check then also requires an `https://` Origin) |
-| `TRUSTED_ORIGINS` | — | Extra full origins accepted by the CSRF check, comma-separated (only needed when a reverse proxy rewrites `Host`) |
+| `TRUSTED_ORIGINS` | — | Extra full origins accepted by the CSRF check, comma-separated (only needed when a reverse proxy rewrites `Host`); must be `https://` when `COOKIE_SECURE=1`, invalid entries are ignored with a warning |
 | `BIND_ADDR` | `0.0.0.0` | LAN compose: address the port is published on (`127.0.0.1` = this machine only) |
 | `PAT_HOSTNAME` / `HTTPS_PORT` | `localhost` / `8443` | LAN HTTPS overlay (`docker-compose.lan-https.yml`): name or IP used to open the app, and published HTTPS port |
 | `SEED_DEMO` | `0` | `1` = insert demo assets (empty DB only) |
