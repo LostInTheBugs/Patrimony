@@ -3300,17 +3300,22 @@ function rvNav(d) {
   if (nx > rvNow()) return;
   RV_YM = nx; loadReview();
 }
-function rvPct(v) { return v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(1) + ' %'; }
+function rvPct(v) { return v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toLocaleString(locale(), {minimumFractionDigits:1, maximumFractionDigits:1}) + ' %'; }
 function rvPctCls(v) { return v > 0 ? 'pos' : (v < 0 ? 'neg' : 'muted'); }
 function rvAccBlock(a) {
   const txs = a.txs || [], vals = a.vals || [];
   if (!txs.length && !vals.length) return '<div class="muted" style="font-size:11.5px;padding:2px 0 2px 12px">'+esc(t('rvNone'))+'</div>';
+  const isEur = !a.ccy || a.ccy === 'EUR';
+  const fmtCcy = (x) => DISCRET ? '•••' : x.toLocaleString(locale(), {minimumFractionDigits:2, maximumFractionDigits:2}) + ' ' + a.ccy;
   let h = '<div style="font-size:11.5px;padding:2px 0 2px 12px">';
   txs.forEach(tx => {
-    h += '<div>· '+esc(tx.date)+' · '+esc(t(RV_KIND_LBL[tx.kind] || 'rvKindDeposit'))+' · '+evSigned(tx.amount)+(tx.note ? ' · <span class="muted">'+esc(tx.note)+'</span>' : '')+'</div>';
+    const sgn = (tx.kind === 'withdrawal' || tx.kind === 'expense') ? -1 : 1;
+    const x = sgn * tx.amount;
+    const disp = isEur ? evSigned(x) : (x > 0 ? '+' : x < 0 ? '−' : '') + fmtCcy(Math.abs(x));
+    h += '<div>· '+esc(tx.date)+' · '+esc(t(RV_KIND_LBL[tx.kind] || 'rvKindDeposit'))+' · '+disp+(tx.note ? ' · <span class="muted">'+esc(tx.note)+'</span>' : '')+'</div>';
   });
   vals.forEach(v => {
-    h += '<div>· '+esc(v.date)+' · '+esc(t('rvValos'))+' · '+evSigned(v.value)+'</div>';
+    h += '<div>· '+esc(v.date)+' · '+esc(t('rvValos'))+' · '+(isEur ? mon(v.value) : fmtCcy(v.value))+'</div>';
   });
   return h + '</div>';
 }
@@ -3344,14 +3349,16 @@ function renderReview() {
       (RV.loans || []).filter(l => l.effect).sort((x, y) => Math.abs(y.effect) - Math.abs(x.effect))
         .forEach(l => { detail += rvContrib(l.name, l.effect, ''); });
     } else {
-      (RV.accounts || []).filter(a => a[k]).sort((x, y) => Math.abs(y[k]) - Math.abs(x[k]))
-        .forEach(a => { detail += rvContrib(a.name, a[k], rvAccBlock(a)); });
+      const contrib = (a) => (k === 'withdrawals' || k === 'expenses') ? -a[k] : a[k];
+      (RV.accounts || []).filter(a => a[k]).sort((x, y) => Math.abs(contrib(y)) - Math.abs(contrib(x)))
+        .forEach(a => { detail += rvContrib(a.name, contrib(a), rvAccBlock(a)); });
     }
     if (!detail) detail = '<div class="muted" style="font-size:11.5px;padding:2px 0 2px 12px">'+esc(t('rvNone'))+'</div>';
-    h += '<tr><td colspan="3" style="padding:0;border-bottom:1px solid #1c242f">' +
-      '<div onclick="this.nextElementSibling.classList.toggle(\'hidden\')" style="display:flex;justify-content:space-between;gap:8px;padding:5px 6px;cursor:pointer">' +
-      '<span>'+esc(t(pair[1]))+'</span><span>'+evCell(v)+' <span class="'+rvPctCls(p)+'" style="font-size:11px;margin-left:6px">'+esc(rvPct(p))+'</span></span></div>' +
-      '<div class="hidden" style="padding:0 0 6px">'+detail+'</div></td></tr>';
+    h += '<tr onclick="this.nextElementSibling.classList.toggle(\'hidden\')" style="cursor:pointer">' +
+      '<td style="padding:5px 6px;border-bottom:1px solid #1c242f">'+esc(t(pair[1]))+'</td>' +
+      '<td align="right" style="padding:5px 6px;border-bottom:1px solid #1c242f">'+evCell(v)+'</td>' +
+      '<td align="right" style="padding:5px 6px;border-bottom:1px solid #1c242f"><span class="'+rvPctCls(p)+'" style="font-size:11px">'+esc(rvPct(p))+'</span></td></tr>' +
+      '<tr class="hidden"><td colspan="3" style="padding:0 0 6px">'+detail+'</td></tr>';
   });
   h += '<tr><td style="padding:5px 6px;font-weight:700">'+esc(t('rvTotal'))+'</td><td align="right" style="padding:5px 6px">'+evCell(n.delta_m, true)+'</td><td align="right" style="padding:5px 6px"><span class="'+rvPctCls(n.delta_m_pct)+'">'+esc(rvPct(n.delta_m_pct))+'</span></td></tr>';
   h += '</table>';
