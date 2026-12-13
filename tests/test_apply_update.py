@@ -228,3 +228,34 @@ def test_compose_plusieurs_fichiers(tmp_path, monkeypatch):
                                       "-f", "docker-compose.lan-https.yml", "up", "-d"]
     env.write_text("", encoding="utf-8")
     assert mod.compose("ps") == ["docker", "compose", "-f", "docker-compose.yml", "ps"]
+
+
+class _Res:
+    def __init__(self, rc, err=""):
+        self.returncode, self.stderr, self.stdout = rc, err, ""
+
+
+def test_as_owner_cmd_passe_par_runuser_en_root(monkeypatch):
+    mod = _module()
+    monkeypatch.setattr(mod.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(mod.pwd, "getpwuid", lambda uid: type("P", (), {"pw_name": "alice"})())
+    assert mod.as_owner_cmd(["git", "status"]) == ["runuser", "-u", "alice", "--", "git", "status"]
+
+
+def test_publication_erreur_git_distincte_de_tag_non_publie(monkeypatch):
+    mod = _module()
+    mod.DRY = False
+    monkeypatch.setattr(mod.subprocess, "run",
+                        lambda *a, **k: _Res(128, "fatal: detected dubious ownership in repository"))
+    with pytest.raises(RuntimeError) as e:
+        mod.verifier_publication("2026.12.005", {})
+    assert "git merge-base en échec (code 128)" in str(e.value)
+    assert "pas publié" not in str(e.value)
+
+
+def test_publication_tag_hors_main_refuse(monkeypatch):
+    mod = _module()
+    mod.DRY = False
+    monkeypatch.setattr(mod.subprocess, "run", lambda *a, **k: _Res(1))
+    with pytest.raises(RuntimeError, match="pas publié sur origin/main"):
+        mod.verifier_publication("2026.12.005", {})
