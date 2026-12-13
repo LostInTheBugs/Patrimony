@@ -2,6 +2,14 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Host updater**: the release-branch check ran git as root and failed with
+  "dubious ownership" under systemd, so every update was refused; it now runs
+  as the repository owner and reports git errors as such.
+
 ## [2026.12.004] — 2026-12-13
 
 ### Security

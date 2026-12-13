@@ -72,13 +72,22 @@ def status(**updates) -> None:
     tmp.replace(STATUS)
 
 
+def as_owner_cmd(cmd: list[str]) -> list[str]:
+    """Préfixe `cmd` par runuser vers le propriétaire du dépôt quand on tourne en
+    root et que le dépôt appartient à un autre compte (sinon git refuse : « dubious
+    ownership », hors sudo). Sinon, `cmd` est renvoyée telle quelle."""
+    if os.geteuid() == 0:
+        owner = pwd.getpwuid(APP_DIR.stat().st_uid).pw_name
+        if owner != "root":
+            return ["runuser", "-u", owner, "--"] + cmd
+    return cmd
+
+
 def run(cmd: list[str], as_owner: bool = False, capture: bool = False) -> str:
     """Exécute une commande dans APP_DIR. `as_owner` : en tant que propriétaire du dépôt
     (évite l'erreur git « dubious ownership » et des fichiers .git appartenant à root)."""
-    if as_owner and os.geteuid() == 0:
-        owner = pwd.getpwuid(APP_DIR.stat().st_uid).pw_name
-        if owner != "root":
-            cmd = ["runuser", "-u", owner, "--"] + cmd
+    if as_owner:
+        cmd = as_owner_cmd(cmd)
     log("exécute : " + " ".join(cmd))
     if DRY and not capture:
         return ""
@@ -205,10 +214,14 @@ def verifier_publication(version: str, env: dict) -> None:
     if DRY:
         log(f"(dry-run) contrôle : {version} contenu dans origin/{branche}")
     else:
-        res = subprocess.run(["git", "merge-base", "--is-ancestor", f"refs/tags/{version}",
-                              f"refs/remotes/origin/{branche}"], cwd=APP_DIR, capture_output=True, text=True)
-        if res.returncode != 0:
+        res = subprocess.run(as_owner_cmd(["git", "merge-base", "--is-ancestor", f"refs/tags/{version}",
+                                           f"refs/remotes/origin/{branche}"]),
+                             cwd=APP_DIR, capture_output=True, text=True)
+        if res.returncode == 1:
             raise RuntimeError(f"le tag {version} n'est pas publié sur origin/{branche} — mise à jour refusée")
+        if res.returncode != 0:
+            raise RuntimeError(f"git merge-base en échec (code {res.returncode}) : "
+                               f"{(res.stderr or res.stdout).strip()[-300:]}")
     if env.get("PAT_REQUIRE_SIGNED_TAG") == "1":
         run(["git", "verify-tag", version], as_owner=True, capture=True)
         log(f"signature du tag {version} vérifiée")
