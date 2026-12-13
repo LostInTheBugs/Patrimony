@@ -2,6 +2,20 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.008] — 2026-12-14
+
+### Fixed
+
+- **Patrimony Capture extension 1.3.0**: "Test connection" now asks Chrome
+  for access to the instance URL before calling it. Access is granted per
+  exact origin (scheme, host and port), so after the move from
+  `http://…:8020` to `https://…:8443` the test failed with "Failed to
+  fetch" until the settings were saved. "Test" and "Save" both request it
+  first and check the answer, and errors now say what is wrong: access
+  refused, server or certificate unreachable, invalid token (401) or wrong
+  token scope (403). The popup also points to a missing access grant.
+  Reload the extension in `chrome://extensions` after updating its folder.
+
 ## [2026.12.007] — 2026-12-13
 
 ### Added
