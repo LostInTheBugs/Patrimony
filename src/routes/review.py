@@ -40,5 +40,8 @@ async def review(request: Request, ym: str = "", family: int = 0, member: str = 
         return JSONResponse({"detail": "Mois dans le futur — mois courant au maximum."},
                             status_code=400)
     conn = db()
-    owners = _visible_owners(conn, u, bool(family), member or None)
-    return monthly_review(conn, owners, ym, today=today)
+    try:
+        owners = _visible_owners(conn, u, bool(family), member or None)
+        return monthly_review(conn, owners, ym, today=today)
+    finally:
+        conn.close()
