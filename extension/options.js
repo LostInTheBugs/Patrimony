@@ -1,6 +1,7 @@
 // Patrimony Capture — options (connexion + mappings CSS)
 const $ = (id) => document.getElementById(id);
 let ACCOUNTS = [];
+const CF_ORIGINS = ['https://app.bricks.co/*', 'https://app-legacy.bricks.co/*', 'https://app.lapremierebrique.fr/*'];
 
 function normalizeUrl(raw) {
   let u;
@@ -35,8 +36,22 @@ $('oCfSave').onclick = async () => {
   const token = $('oCfToken').value.trim();
   if (on && token.length < 20) { setStatus('❌ Jeton crowdfunding manquant ou trop court (créez-le dans Patrimony : Paramètres → Accès API → portée « 🧱 Crowdfunding »)', 'err', $('cfStatus')); return; }
   if (on) {
-    const okPerm = await chrome.permissions.request({ origins: ['https://app.bricks.co/*', 'https://app-legacy.bricks.co/*', 'https://app.lapremierebrique.fr/*'] });
-    if (!okPerm) { setStatus('❌ Autorisation d\'accès aux sites Bricks/LPB refusée — capture non activée.', 'err', $('cfStatus')); return; }
+    // Appelé avant tout autre await (geste utilisateur). Chrome n'affiche pas
+    // de fenêtre si l'accès est déjà accordé (ex. via chrome://extensions →
+    // Détails → Accès aux sites) et répond alors true.
+    let okPerm = false, permErr = '';
+    try { okPerm = await chrome.permissions.request({ origins: CF_ORIGINS }); }
+    catch (e) { permErr = e && e.message ? e.message : String(e); }
+    if (!okPerm) {
+      const missing = [];
+      for (const o of CF_ORIGINS) {
+        if (!(await chrome.permissions.contains({ origins: [o] }).catch(() => false))) missing.push(o.replace(/^https:\/\/|\/\*$/g, ''));
+      }
+      setStatus('❌ Chrome n\'a pas accordé l\'accès à ' + (missing.join(', ') || 'Bricks/LPB') +
+        (permErr ? ' (erreur Chrome : ' + permErr + ')' : ' (réponse de Chrome : non accordé)') +
+        ' — capture non activée. Recliquez « Enregistrer » et choisissez « Autoriser », ou ajoutez ces sites dans chrome://extensions → Patrimony Capture → Détails → Accès aux sites.', 'err', $('cfStatus'));
+      return;
+    }
   }
   await chrome.storage.local.set({ cfEnabled: on, cfToken: token });
   await chrome.runtime.sendMessage({ type: 'pat-cf-sync' }).catch(() => {});
