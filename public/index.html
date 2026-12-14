@@ -184,7 +184,13 @@
   .formrow label{margin:0;flex:none}
 
   /* ---------- params ---------- */
-  .params{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+  .params{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}
+  /* Paramètres en onglets (2026.12.013) : un onglet affiche ses panneaux, les autres sont masqués */
+  .ptabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin:4px 0 16px;overflow-x:auto;scrollbar-width:thin}
+  .ptabs button{background:transparent;border:none;border-bottom:2px solid transparent;color:var(--muted);font-size:13px;font-weight:700;padding:9px 14px;margin-bottom:-1px;white-space:nowrap;display:flex;gap:6px;align-items:center;cursor:pointer}
+  .ptabs button:hover{color:var(--text)}
+  .ptabs button.on{color:var(--gold2);border-bottom-color:var(--gold2)}
+  .params .panel.ptab-off{display:none}
   .params .panel .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
   #auditPanel{grid-column:1/-1} /* le journal occupe toute la largeur — tableau 4 colonnes */
   #auditPanel table{table-layout:fixed;width:100%}
@@ -931,8 +937,17 @@
     <!-- ---------- PARAMÈTRES ---------- -->
     <section id="pageParams" class="hidden">
       <div class="page-title"><h1>⚙️ <span data-i18n="navParams">Paramètres</span></h1></div>
-      <div class="params">
-        <div class="panel">
+      <div class="ptabs" id="ptabs" role="tablist">
+        <button type="button" role="tab" data-ptab="account" onclick="setParamsTab('account')">👤 <span data-i18n="ptAccount">Compte</span></button>
+        <button type="button" role="tab" data-ptab="data" onclick="setParamsTab('data')">💾 <span data-i18n="ptData">Données</span></button>
+        <button type="button" role="tab" data-ptab="api" onclick="setParamsTab('api')">🧩 <span data-i18n="ptApi">Accès API</span></button>
+        <button type="button" role="tab" data-ptab="family" onclick="setParamsTab('family')">👨‍👩‍👧‍👦 <span data-i18n="famTitle">Famille</span></button>
+        <button type="button" role="tab" data-ptab="audit" onclick="setParamsTab('audit')">📋 <span data-i18n="ptAudit">Journal</span></button>
+        <button type="button" role="tab" data-ptab="upd" onclick="setParamsTab('upd')">🔄 <span data-i18n="updTitle">Mises à jour</span></button>
+        <button type="button" role="tab" data-ptab="about" onclick="setParamsTab('about')">ℹ️ <span data-i18n="aboutTitle">À propos</span></button>
+      </div>
+      <div class="params" id="paramsBody">
+        <div class="panel" data-ptab="account">
           <h3>🔑 <span data-i18n="pwdTitle">Mot de passe</span></h3>
           <label data-i18n="pwdCur">Mot de passe actuel</label>
           <input type="password" id="pCur" style="width:100%">
@@ -941,7 +956,7 @@
           <div class="btns"><button class="btn primary small" onclick="changePwd()" data-i18n="pwdBtn">Changer</button></div>
           <div class="note" id="pwdMsg"></div>
         </div>
-        <div class="panel">
+        <div class="panel" data-ptab="account">
           <h3>🌐 <span data-i18n="langTitle">Langue / Language</span></h3>
           <label for="selLang" data-i18n="langLabel">Langue de l'interface</label>
           <select id="selLang" onchange="setLang(this.value)" style="width:100%">
@@ -952,7 +967,7 @@
           </select>
           <div class="note" data-i18n="langNote">Le choix est mémorisé sur cet appareil.</div>
         </div>
-        <div class="panel">
+        <div class="panel" data-ptab="data">
           <h3>💾 <span data-i18n="backupTitle">Sauvegarde &amp; restauration</span></h3>
           <p class="note" data-i18n="backupNote">Export JSON complet (actifs + historique des valorisations). La restauration remplace tout.</p>
           <div class="btns">
@@ -969,20 +984,20 @@
             <a href="#" onclick="dlCsv('valuations');return false" data-i18n="csvVals">valorisations</a>
           </div>
         </div>
-        <div class="panel hidden" id="recPanel">
+        <div class="panel hidden" id="recPanel" data-ptab="account">
           <h3>🔐 <span data-i18n="recTitle">Clé de récupération</span></h3>
           <p class="note" data-i18n="recNote">Si vous perdez votre mot de passe, cette clé est le seul moyen de rouvrir le coffre — même l'administrateur ne peut rien.</p>
           <div class="note" id="recStatus" style="margin-bottom:8px"></div>
           <div class="btns"><button class="btn small primary" style="background:#1f6feb" id="recGenBtn" onclick="armRecovery()"><span data-i18n="recGen">Générer la clé</span></button></div>
         </div>
-        <div class="panel hidden" id="fxPanel">
+        <div class="panel hidden" id="fxPanel" data-ptab="data">
           <h3>💱 <span data-i18n="fxTitle">Taux de change</span></h3>
           <p class="note" data-i18n="fxNote">Conversion EUR des actifs en devises (comptes manuels). Taux BCE du jour, ou taux fixe saisi sur l'actif (« 1 EUR = X ») — celui-ci prime.</p>
           <div class="btns"><button class="btn small" id="btnFx" onclick="refreshFx()">🔄 <span data-i18n="fxRefresh">Mettre à jour (BCE)</span></button><button class="btn small" id="btnFxHist" onclick="backfillFx()">🗓️ <span data-i18n="fxHist">Charger l'historique BCE</span></button></div>
           <div class="note" data-i18n="fxHistNote">Une fois : taux de fin de mois depuis 1999 pour des conversions exactes sur les historiques anciens (téléchargement ~8 Mo, quelques secondes).</div>
           <div style="margin-top:10px" id="fxWrap"><span class="muted" data-i18n="loading">Chargement…</span></div>
         </div>
-        <div class="panel hidden" id="taxPanel">
+        <div class="panel hidden" id="taxPanel" data-ptab="data">
           <h3>⚖️ <span data-i18n="txSettTitle">Hypothèses fiscales</span></h3>
           <div id="taxGate"></div>
           <div id="taxBody" style="display:none">
@@ -1003,7 +1018,7 @@
           <div class="muted" style="font-size:10px;margin-top:10px" id="taxConsentLine"></div>
           </div>
         </div>
-        <div class="panel hidden" id="tokPanel">
+        <div class="panel hidden" id="tokPanel" data-ptab="api">
           <h3>🔑 <span data-i18n="tokTitle">Accès API (extension)</span></h3>
           <p class="note" data-i18n="tokNote">Jeton personnel pour l'extension « Patrimony Capture » (clique-droit sur un montant → capture). Jamais stocké en clair, affiché une seule fois, révocable.</p>
           <div id="extBox" style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin:8px 0 12px">
@@ -1024,22 +1039,22 @@
           <div class="btns"><button class="btn small" onclick="openTokModal()">➕ <span data-i18n="tokNew">Nouveau jeton</span></button></div>
           <div style="margin-top:10px" id="tokWrap"><span class="muted" data-i18n="loading">Chargement…</span></div>
         </div>
-        <div class="panel hidden" id="familyPanel">
+        <div class="panel hidden" id="familyPanel" data-ptab="family">
           <h3>👨‍👩‍👧‍👦 <span data-i18n="famTitle">Famille</span></h3>
           <p class="note" data-i18n="famDesc">Créez un espace pour chaque membre. Compte protégé = données jamais visibles ici, aucun reset possible (mot de passe oublié = compte perdu), suppression seule possible.</p>
           <div class="btns"><button class="btn primary small" onclick="openFamilyModal()">➕ <span data-i18n="famAdd">Ajouter un membre</span></button></div>
           <div style="margin-top:12px" id="famWrap"><span class="muted" data-i18n="loading">Chargement…</span></div>
         </div>
-        <div class="panel hidden" id="auditPanel">
+        <div class="panel hidden" id="auditPanel" data-ptab="audit">
           <h3>📋 <span data-i18n="audTitle">Journal d'audit</span></h3>
           <p class="note" data-i18n="audNote">Connexions, modifications, imports et suppressions (méta-données uniquement, jamais de montants). Rétention 90 jours. Horodatage UTC.</p>
           <div style="margin-top:12px;max-height:260px;overflow:auto" id="audWrap"><span class="muted" data-i18n="loading">Chargement…</span></div>
         </div>
-        <div class="panel hidden" id="updPanel">
+        <div class="panel hidden" id="updPanel" data-ptab="upd">
           <h3>🔄 <span data-i18n="updTitle">Mises à jour</span></h3>
           <div id="updWrap"><span class="muted" data-i18n="loading">Chargement…</span></div>
         </div>
-        <div class="panel">
+        <div class="panel" data-ptab="about">
           <h3>ℹ️ <span data-i18n="aboutTitle">À propos</span></h3>
           <div style="display:flex;align-items:center;gap:12px;margin-top:6px">
             <img src="logo-mark.png" style="width:56px;height:56px;object-fit:contain" alt="">
@@ -1274,7 +1289,7 @@ avNote:'Un compte = un contrat. La classe Épargne = fonds €, la classe Bourse
   audTitle:'Journal d\'audit', audNote:'Connexions, modifications, imports et suppressions — méta-données uniquement, jamais de montants. Rétention 90 jours. Horodatage UTC.', audEmpty:'Aucun événement enregistré.', audColTs:'Quand', audColUser:'Qui', audColAction:'Action', audColDetail:'Détail',
   updTitle:'Mises à jour', updSee:'Voir les nouveautés', updBarTxt:'Nouvelle version {v} disponible ({n} version(s) depuis la vôtre)', updCurrent:'Version installée : {v}', updLastCheck:'Dernière vérification : {d}', updNever:'Jamais vérifié', updUpToDate:'À jour', updAvail:'Version {v} disponible', updPending:'Mise à jour vers {v} demandée par {by} — en attente de l’applicateur', updCancel:'Annuler la demande', updLastResult:'Dernier résultat : {r}', updNoApplier:'Applicateur non détecté sur ce serveur : installez patrimony-update.timer (voir README, section Updates).', updDesktopNote:'Version de bureau : téléchargez la nouvelle version depuis la page de la release et remplacez l’application (gardez le dossier data/).', updIntNever:'Jamais', updInt1h:'Toutes les heures', updInt6h:'Toutes les 6 heures', updInt12h:'Toutes les 12 heures', updInt24h:'Tous les jours', updInterval:'Vérification automatique', updAuto:'Mise à jour automatique', updSave:'Enregistrer', updCheckNow:'Vérifier maintenant', updModalTtl:'Nouveautés de {a} à {b}', updOnGithub:'Voir sur GitHub', updApplyBtn:'Mettre à jour vers {v}', updApplyConfirm:'Mettre à jour vers {v} ? L’application redémarrera et les coffres ouverts seront verrouillés.', updDownload:'Télécharger la nouvelle version', updRunning:'Mise à jour vers {v} en cours sur le serveur (sauvegarde, reconstruction, redémarrage)… cette page se rechargera toute seule.', updRestarting:'Redémarrage du serveur en cours…', updDone:'Mise à jour appliquée : version {v}. Rechargement…', updStuck:'L’applicateur n’a pas pris la demande (dernier passage : {d}). Vérifiez sur le serveur : systemctl status patrimony-update.timer', updNeverSeen:'jamais', updLog:'Journal de l’applicateur',
   exportBtn:'Exporter', restoreBtn:'Restaurer', importOk:'✅ Import terminé.',
-  aboutTitle:'À propos', aboutNote:'Vos données restent sur votre réseau — aucun compte externe, aucune synchronisation tierce. Les valorisations sont saisies à la main, importées ou récupérées automatiquement (cours).',
+  ptAccount:'Compte', ptData:'Données', ptApi:'Accès API', ptAudit:'Journal', aboutTitle:'À propos', aboutNote:'Vos données restent sur votre réseau — aucun compte externe, aucune synchronisation tierce. Les valorisations sont saisies à la main, importées ou récupérées automatiquement (cours).',
   version:'Version', modeDisc:'mode discret',
   fxTitle:'Taux de change', fxNote:'Conversion EUR des actifs en devises (comptes manuels). Taux BCE du jour, ou taux fixe saisi sur l\'actif (« 1 EUR = X ») — celui-ci prime.', fxRefresh:'Mettre à jour (BCE)', fxNone:'Aucun actif en devise étrangère.', fxMissing:'taux manquant', fxMissingTip:'Aucun taux disponible : actif exclu des totaux EUR jusqu\'à l\'obtention d\'un taux (BCE ou manuel).', fxMissingN:'{n} actif(s) exclu(s) des totaux : taux manquant', fxStaleTip:'Taux BCE âgé de plus de 7 jours', fxBce:'taux BCE du', fxManual:'taux manuel', fxManualNote:'totaux convertis en EUR (taux manuels ou BCE)', fxRefreshed:'{n} devises mises à jour (BCE).', fxHist:'Charger l\'historique BCE', fxHistNote:'Une fois : taux de fin de mois depuis 1999 pour des conversions exactes sur les historiques anciens (téléchargement ~8 Mo, quelques secondes).', fxHistDone:'{n} mois de taux historiques ajoutés (BCE).', fxAuto:'auto (BCE)', fxOverride:'Taux fixe manuel (optionnel)', fxFoot:'* Coûts et gains restent en devise d\'origine ; le total ≈ est en EUR (taux BCE ou manuels).', accCcy:'Devise',
   encExportBtn:'Export chiffré', encImportBtn:'Restaurer chiffré', encTitle:'Export chiffré (AES-256-GCM)', encTitleRest:'Restauration chiffrée',
@@ -1483,7 +1498,7 @@ avNote:'One account = one contract. Savings class = funds €, Stocks class = un
   audTitle:'Audit log', audNote:'Logins, changes, imports and deletions — metadata only, never amounts. 90-day retention. UTC timestamps.', audEmpty:'No events recorded.', audColTs:'When', audColUser:'Who', audColAction:'Action', audColDetail:'Detail',
   updTitle:'Updates', updSee:'See what’s new', updBarTxt:'New version {v} available ({n} version(s) since yours)', updCurrent:'Installed version: {v}', updLastCheck:'Last checked: {d}', updNever:'Never checked', updUpToDate:'Up to date', updAvail:'Version {v} available', updPending:'Update to {v} requested by {by} — waiting for the applicator', updCancel:'Cancel request', updLastResult:'Last result: {r}', updNoApplier:'No applicator detected on this server: install patrimony-update.timer (see README, Updates section).', updDesktopNote:'Desktop version: download the new version from the release page and replace the application (keep the data/ folder).', updIntNever:'Never', updInt1h:'Every hour', updInt6h:'Every 6 hours', updInt12h:'Every 12 hours', updInt24h:'Every day', updInterval:'Automatic check', updAuto:'Automatic update', updSave:'Save', updCheckNow:'Check now', updModalTtl:'What’s new from {a} to {b}', updOnGithub:'View on GitHub', updApplyBtn:'Update to {v}', updApplyConfirm:'Update to {v}? The application will restart and open safes will be locked.', updDownload:'Download the new version', updRunning:'Update to {v} in progress on the server (backup, rebuild, restart)… this page will reload by itself.', updRestarting:'Server restarting…', updDone:'Update applied: version {v}. Reloading…', updStuck:'The applicator has not picked up the request (last run: {d}). Check on the server: systemctl status patrimony-update.timer', updNeverSeen:'never', updLog:'Applicator log',
   exportBtn:'Export', restoreBtn:'Restore', importOk:'✅ Import completed.',
-  aboutTitle:'About', aboutNote:'Your data stays on your network — no external account, no third-party sync. Valuations are entered manually, imported or fetched automatically (prices).',
+  ptAccount:'Account', ptData:'Data', ptApi:'API access', ptAudit:'Audit log', aboutTitle:'About', aboutNote:'Your data stays on your network — no external account, no third-party sync. Valuations are entered manually, imported or fetched automatically (prices).',
   version:'Version', modeDisc:'discreet mode',
   fxTitle:'Exchange rates', fxNote:'EUR conversion of foreign-currency accounts (manual). ECB daily rate, or a fixed per-account rate (« 1 EUR = X ») — the fixed one wins.', fxRefresh:'Update (ECB)', fxNone:'No foreign-currency account.', fxMissing:'rate missing', fxMissingTip:'No rate available: account excluded from EUR totals until a rate exists (ECB or manual).', fxMissingN:'{n} account(s) excluded from totals: rate missing', fxStaleTip:'ECB rate older than 7 days', fxBce:'ECB rate of', fxManual:'manual rate', fxManualNote:'totals converted to EUR (manual or ECB rates)', fxRefreshed:'{n} currencies updated (ECB).', fxHist:'Load ECB history', fxHistNote:'One-time: month-end rates back to 1999 for exact conversions on old histories (~8 MB download, a few seconds).', fxHistDone:'{n} months of historical rates added (ECB).', fxAuto:'auto (ECB)', fxOverride:'Fixed manual rate (optional)', fxFoot:'* Costs and gains stay in the original currency; the ≈ total is in EUR (ECB or manual rates).', accCcy:'Currency',
   encExportBtn:'Encrypted export', encImportBtn:'Encrypted restore', encTitle:'Encrypted export (AES-256-GCM)', encTitleRest:'Encrypted restore',
@@ -1691,7 +1706,7 @@ avNote:'Ein Konto = ein Vertrag. Sparklasse = fonds €, Wertpapierklasse = UC. 
   audTitle:'Auditprotokoll', audNote:'Anmeldungen, Änderungen, Importe und Löschungen — nur Metadaten, niemals Beträge. 90 Tage Aufbewahrung. Zeitstempel UTC.', audEmpty:'Keine Ereignisse aufgezeichnet.', audColTs:'Wann', audColUser:'Wer', audColAction:'Aktion', audColDetail:'Detail',
   updTitle:'Aktualisierungen', updSee:'Neuheiten anzeigen', updBarTxt:'Neue Version {v} verfügbar ({n} Version(en) seit Ihrer)', updCurrent:'Installierte Version: {v}', updLastCheck:'Letzte Prüfung: {d}', updNever:'Nie geprüft', updUpToDate:'Aktuell', updAvail:'Version {v} verfügbar', updPending:'Aktualisierung auf {v} von {by} angefordert — wartet auf den Applicator', updCancel:'Anfrage stornieren', updLastResult:'Letztes Ergebnis: {r}', updNoApplier:'Kein Applicator auf diesem Server erkannt: installiere patrimony-update.timer (siehe README, Abschnitt Updates).', updDesktopNote:'Desktop-Version: lade die neue Version von der Release-Seite herunter und ersetze die Anwendung (behalte den Ordner data/).', updIntNever:'Nie', updInt1h:'Stündlich', updInt6h:'Alle 6 Stunden', updInt12h:'Alle 12 Stunden', updInt24h:'Täglich', updInterval:'Automatische Prüfung', updAuto:'Automatische Aktualisierung', updSave:'Speichern', updCheckNow:'Jetzt prüfen', updModalTtl:'Neuheiten von {a} bis {b}', updOnGithub:'Auf GitHub anzeigen', updApplyBtn:'Auf {v} aktualisieren', updApplyConfirm:'Auf {v} aktualisieren? Die Anwendung startet neu und geöffnete Tresore werden gesperrt.', updDownload:'Neue Version herunterladen', updRunning:'Aktualisierung auf {v} läuft auf dem Server (Sicherung, Neuaufbau, Neustart)… diese Seite lädt sich von selbst neu.', updRestarting:'Server startet neu…', updDone:'Aktualisierung angewendet: Version {v}. Neu laden…', updStuck:'Der Applicator hat die Anfrage nicht übernommen (letzter Lauf: {d}). Auf dem Server prüfen: systemctl status patrimony-update.timer', updNeverSeen:'nie', updLog:'Protokoll des Applicators',
   exportBtn:'Exportieren', restoreBtn:'Wiederherstellen', importOk:'✅ Import abgeschlossen.',
-  aboutTitle:'Über', aboutNote:'Ihre Daten bleiben in Ihrem Netzwerk — kein externes Konto, keine Drittanbieter-Synchronisation. Bewertungen werden manuell erfasst, importiert oder automatisch abgerufen (Kurse).',
+  ptAccount:'Konto', ptData:'Daten', ptApi:'API-Zugang', ptAudit:'Protokoll', aboutTitle:'Über', aboutNote:'Ihre Daten bleiben in Ihrem Netzwerk — kein externes Konto, keine Drittanbieter-Synchronisation. Bewertungen werden manuell erfasst, importiert oder automatisch abgerufen (Kurse).',
   version:'Version', modeDisc:'diskret',
   fxTitle:'Wechselkurse', fxNote:'EUR-Umrechnung von Fremdwährungskonten (manuell). Tageskurs EZB oder fester Kurs pro Konto (« 1 EUR = X ») — dieser hat Vorrang.', fxRefresh:'Aktualisieren (EZB)', fxNone:'Kein Fremdwährungskonto.', fxMissing:'Kurs fehlt', fxMissingTip:'Kein Kurs verfügbar: Konto bis zum Vorliegen eines Kurses (EZB oder manuell) von den EUR-Summen ausgeschlossen.', fxMissingN:'{n} Konto(en) ausgeschlossen: Kurs fehlt', fxStaleTip:'EZB-Kurs älter als 7 Tage', fxBce:'EZB-Kurs vom', fxManual:'manueller Kurs', fxManualNote:'Summen in EUR umgerechnet (manuelle oder EZB-Kurse)', fxRefreshed:'{n} Währungen aktualisiert (EZB).', fxHist:'EZB-Verlauf laden', fxHistNote:'Einmalig: Monatsendkurse seit 1999 für exakte Umrechnungen alter Verläufe (~8 MB Download, einige Sekunden).', fxHistDone:'{n} Monate historische Kurse ergänzt (EZB).', fxAuto:'auto (EZB)', fxOverride:'Fester manueller Kurs (optional)', fxFoot:'* Kosten und Gewinne bleiben in der Originalwährung; die ≈-Summe ist in EUR (EZB- oder manuelle Kurse).', accCcy:'Währung',
   encExportBtn:'Verschlüsselter Export', encImportBtn:'Verschlüsselte Wiederherstellung', encTitle:'Verschlüsselter Export (AES-256-GCM)', encTitleRest:'Verschlüsselte Wiederherstellung',
@@ -1900,7 +1915,7 @@ avNote:'Ee Konto = ee Kontrakt. Spuerklass = fonds €, Bourse-Klass = UC. Erfaa
   audTitle:'Audit-Journal', audNote:'Aloggen, Ännerungen, Importen a Läschungen — nëmme Metadaten, ni Bedréi. 90 Deeg Retention. UTC-Zäitstempel.', audEmpty:'Keng Evenementer opgeholl.', audColTs:'Wéini', audColUser:'Wien', audColAction:'Aktioun', audColDetail:'Detail',
   updTitle:'Aktualiséierungen', updSee:'Neiheeten ukucken', updBarTxt:'Nei Versioun {v} disponibel ({n} Versiounë(se) zënter Ärer)', updCurrent:'Installéiert Versioun: {v}', updLastCheck:'Lescht Kontroll: {d}', updNever:'Nach ni kontrolléiert', updUpToDate:'Op Datum', updAvail:'Versioun {v} disponibel', updPending:'Aktualiséierung op {v} ugefrot vun {by} — waart op den Applicator', updCancel:'Ufro annuléieren', updLastResult:'Lescht Resultat: {r}', updNoApplier:'Keng Applicator op dësem Server fonnt: installéier patrimony-update.timer (kuckt README, Sektioun Updates).', updDesktopNote:'Desktop-Versioun: lued déi nei Versioun vun der Release-Säit erof an ersetzt d’App (beahalt den Dossier data/).', updIntNever:'Ni', updInt1h:'All Stonnen', updInt6h:'All 6 Stonnen', updInt12h:'All 12 Stonnen', updInt24h:'All Dag', updInterval:'Automatesch Kontroll', updAuto:'Automatesch Aktualiséierung', updSave:'Späicheren', updCheckNow:'Elo kontrolléieren', updModalTtl:'Neiheeten vun {a} bis {b}', updOnGithub:'Op GitHub ukucken', updApplyBtn:'Op {v} aktualiséieren', updApplyConfirm:'Op {v} aktualiséieren? D’App startet nei an oppen Treséere ginn zougemaach.', updDownload:'Nei Versioun eroflueden', updRunning:'Aktualiséierung op {v} leeft um Server (Backup, Neibau, Neistart)… dës Säit lued sech eleng nei.', updRestarting:'Server start nei…', updDone:'Aktualiséierung ugewannt: Versioun {v}. Nei lueden…', updStuck:'Den Applicator huet d’Ufro net iwwerholl (leschte Laf: {d}). Um Server kontrolléieren: systemctl status patrimony-update.timer', updNeverSeen:'ni', updLog:'Journal vum Applicator',
   exportBtn:'Exportéieren', restoreBtn:'Restauréieren', importOk:'✅ Import ofgeschloss.',
-  aboutTitle:'Iwwer', aboutNote:'Är Donnéeë bleiwen op Ärem Netz — kee extern Kont, keng Drëtt-Synchronisatioun. Bewäertunge ginn manuell erfaasst, importéiert oder automatesch ofgeruff (Courssen).',
+  ptAccount:'Kont', ptData:'Donnéeën', ptApi:'API-Zougang', ptAudit:'Journal', aboutTitle:'Iwwer', aboutNote:'Är Donnéeë bleiwen op Ärem Netz — kee extern Kont, keng Drëtt-Synchronisatioun. Bewäertunge ginn manuell erfaasst, importéiert oder automatesch ofgeruff (Courssen).',
   version:'Versioun', modeDisc:'diskret',
   fxTitle:'Wiesselkurssen', fxNote:'EUR-Ëmrechnung vu Konten a Friemwährungen (manuell). Dageskurs EZB oder fixe Kurs pro Konto (« 1 EUR = X ») — dësen huet Virrang.', fxRefresh:'Aktualiséieren (EZB)', fxNone:'Kee Kont an anerer Währung.', fxMissing:'Kurs feelt', fxMissingTip:'Kee Kurs verfügbar: Kont bis zu engem Kurs (EZB oder manuell) vun den EUR-Zommen ausgeschloss.', fxMissingN:'{n} Kont(en) ausgeschloss: Kurs feelt', fxStaleTip:'EZB-Kurs méi al wéi 7 Deeg', fxBce:'EZB-Kurs vum', fxManual:'manuelle Kurs', fxManualNote:'Zommen an EUR ëmgerechent (manuell oder EZB-Kurssen)', fxRefreshed:'{n} Währungen aktualiséiert (EZB).', fxHist:'BCE-Verlaf lueden', fxHistNote:'Eemoleg: Mountsennkursen zanter 1999 fir exakt Ëmrechnunge vun ale Verleef (~8 MB Download, e puer Sekonnen).', fxHistDone:'{n} Méint historesch Kurssen derbäigesat (BCE).', fxAuto:'auto (EZB)', fxOverride:'Fixe manuelle Kurs (optional)', fxFoot:'* Käschten a Gewënn bleiwen an der Originalwährung; d\'≈-Zomm ass an EUR (EZB- oder manuell Kurssen).', accCcy:'Währung',
   encExportBtn:'Verschlësselten Export', encImportBtn:'Verschlësselt Restauréieren', encTitle:'Verschlësselten Export (AES-256-GCM)', encTitleRest:'Verschlësselt Restauréieren',
@@ -2040,12 +2055,31 @@ function switchPage(p) {
   if (p==='rev') { loadRev(); }
   if (p==='fire') { renderFire(); }
   if (p==='params') {
+    setParamsTab(PTAB);
     api('/api/version').then(d => $('verApp').textContent = d.version).catch(()=>{});
     if (ME && ME.role === 'admin') { loadFamily(); loadAudit(); loadUpd(); }
     if (ME && ME.mode !== 'protected') { loadTokens(); loadFx(); }
     renderTaxGate();            // fiscalité : mur de consentement (désactivée par défaut, v2026.09.045)
     loadTaxSettings();  // hypothèses fiscales — tous les membres (coffre routé)
   }
+}
+/* ---------- Paramètres : onglets (2026.12.013) ---------- */
+let PTAB = localStorage.getItem('pat_ptab') || 'account';
+function setParamsTab(tab) {
+  const panels = [...document.querySelectorAll('#paramsBody > .panel')];
+  // onglets disponibles = ceux qui ont au moins un panneau visible pour ce compte (rôle / mode)
+  const avail = new Set(panels.filter(el => !el.classList.contains('hidden')).map(el => el.dataset.ptab));
+  if (!avail.has(tab)) tab = avail.has(PTAB) ? PTAB : 'account';
+  if (!avail.has(tab)) tab = [...avail][0] || 'about';
+  PTAB = tab;
+  try { localStorage.setItem('pat_ptab', tab); } catch(e) {}
+  document.querySelectorAll('#ptabs button').forEach(b => {
+    const on = b.dataset.ptab === tab;
+    b.classList.toggle('hidden', !avail.has(b.dataset.ptab));
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  panels.forEach(el => el.classList.toggle('ptab-off', el.dataset.ptab !== tab));
 }
 function setScope(f) {
   FAMILY = !!f;
@@ -4534,6 +4568,7 @@ async function updApply() {
     UPD = await api('/api/update/apply', {method: 'POST'});
     closeModal();
     switchPage('params');
+    setParamsTab('upd');
     renderUpd();
     updWatch();
     const card = $('updWrap'); if (card && card.scrollIntoView) card.scrollIntoView({block: 'center'});

@@ -2,6 +2,18 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.013] — 2026-12-14
+
+### Changed
+
+- **Settings is now organised in tabs** instead of a wall of tiles: Account
+  (password, language, recovery key), Data (backup, exchange rates, tax
+  assumptions), API access (extension download and tokens), Family, Audit
+  log, Updates and About. Only the tabs relevant to the account are shown
+  (admin-only and protected-account sections stay hidden as before), the last
+  tab used is remembered on the device, and « Update to X » switches to the
+  Updates tab to follow the update. The tab bar scrolls sideways on phones.
+
 ## [2026.12.012] — 2026-12-14
 
 ### Fixed
