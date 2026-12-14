@@ -2,6 +2,19 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Browser extension download in Settings**: Settings → API access
+  (extension) now has a "Download the extension" button that serves a zip of
+  the Patrimony Capture extension shipped with this server (always the
+  server's version), with the installation steps next to it and the address
+  of the instance to enter. New endpoints `GET /api/extension` (version) and
+  `GET /api/extension/download` (zip), session required; scoped tokens
+  cannot use them. The Docker image and the desktop build now include the
+  `extension/` folder.
+
 ## [2026.12.008] — 2026-12-14
 
 ### Fixed

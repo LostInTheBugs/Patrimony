@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src ./src
 COPY public ./public
+COPY extension ./extension
 COPY VERSION ./VERSION
 
 ENV PORT=8020

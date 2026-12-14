@@ -10,6 +10,7 @@ FX_SUPPORTED = fx.SUPPORTED  # liste canonique des devises (module src/fx.py)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 PUBLIC_DIR = BASE_DIR / "public"
+EXTENSION_DIR = BASE_DIR / "extension"   # extension navigateur, servie en zip (Paramètres)
 DATA_DIR = Path(os.environ.get("DATA_DIR", BASE_DIR / "data"))
 DB_PATH = DATA_DIR / "app.db"
 PORT = int(os.environ.get("PORT", "8020"))

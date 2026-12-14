@@ -8,6 +8,11 @@ lit que ce que vous sélectionnez.
 
 ## Installation (mode développeur)
 
+Le zip de l'extension, à la version de votre serveur, se télécharge dans
+Patrimony → Paramètres → **Accès API (extension)** → « Télécharger
+l'extension » (étapes d'installation affichées à côté). Décompressez-le,
+puis :
+
 1. `chrome://extensions` → activer **Mode développeur**
 2. **Charger l'extension non empaquetée** → sélectionner ce dossier
    (`extension/`)

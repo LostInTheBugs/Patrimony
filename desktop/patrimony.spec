@@ -41,6 +41,7 @@ a = Analysis(
     binaries=[],
     datas=[
         (os.path.join(ROOT, 'public'), 'public'),   # UI servie par StaticFiles
+        (os.path.join(ROOT, 'extension'), 'extension'),  # zip téléchargeable (Paramètres)
         (os.path.join(ROOT, 'VERSION'), '.'),       # version lue par src/app.py
     ],
     hiddenimports=[
