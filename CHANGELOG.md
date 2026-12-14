@@ -2,6 +2,16 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.012] — 2026-12-14
+
+### Fixed
+
+- **API tokens could not be revoked reliably**: Settings → API access now
+  asks for confirmation in the app's own dialog instead of the browser's
+  `confirm()` box (which the browser can block, making the click do
+  nothing), shows the server's error if revocation fails instead of failing
+  silently, and uses a real button that stays visible on narrow screens.
+
 ## [2026.12.011] — 2026-12-14
 
 ### Fixed
