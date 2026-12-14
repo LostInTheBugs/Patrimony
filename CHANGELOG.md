@@ -2,6 +2,26 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Manual update now shows what is happening**: after « Update to X », the
+  Settings → Updates card follows the host applicator every 5 s (request
+  pending, update in progress, server restarting) and reloads the page on the
+  new version, instead of staying on the old state until a manual reload. The
+  « What's new » window says when a request is already pending, and an error
+  (already up to date, request already pending) now refreshes the card.
+- A warning appears when the applicator has not picked up a request after
+  3 minutes (timer stopped or service failing), with its last run time.
+
+### Added
+
+- **Applicator log in Settings → Updates**: the last 40 lines of
+  `data/updates/update.log` (written by the host applicator), so a failed or
+  ignored update can be diagnosed from the interface. `GET /api/update` now
+  returns `log` and `applier.running` / `applier.running_at`.
+
 ## [2026.12.010] — 2026-12-14
 
 ### Added

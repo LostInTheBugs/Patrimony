@@ -177,6 +177,26 @@ def cancel_request() -> None:
 
 
 # ---------------------------------------------------------------- état complet
+LOG_TAIL_LINES = 40
+
+
+def log_tail(n: int = LOG_TAIL_LINES) -> list[str]:
+    """Dernières lignes du journal de l'applicateur (update.log, écrit par l'hôte) :
+    seul moyen, depuis l'interface, de voir pourquoi une mise à jour a échoué
+    ou n'a jamais été prise en charge."""
+    try:
+        with (_dir() / "update.log").open("rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - 16384))
+            lines = fh.read().decode("utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    if size > 16384 and lines:
+        lines = lines[1:]          # première ligne probablement coupée
+    return [ln[:400] for ln in lines[-n:]]
+
+
 def state() -> dict:
     cache = _read("state.json")
     releases = cache.get("releases", [])
@@ -198,8 +218,12 @@ def state() -> dict:
                     "result": str(app.get("result") or ""),
                     "applied": str(app.get("applied") or ""),
                     "applied_at": float(app.get("at") or 0),
-                    "backup": str(app.get("backup") or "")},
+                    "backup": str(app.get("backup") or ""),
+                    # mise à jour en cours côté hôte (vide sinon)
+                    "running": str(app.get("running") or ""),
+                    "running_at": float(app.get("running_at") or 0)},
         "settings": read_settings(),
+        "log": log_tail(),
     }
 
 
