@@ -2,7 +2,7 @@
 
 All notable changes to Patrimony are documented in this file.
 
-## [Unreleased]
+## [2026.12.009] — 2026-12-14
 
 ### Added
 
