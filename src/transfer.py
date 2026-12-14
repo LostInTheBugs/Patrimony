@@ -73,6 +73,9 @@ def export_data(conn, username: str, app_version: str) -> dict:
             "tco_imputations": [dict(r) for r in conn.execute(
                 "SELECT * FROM tco_imputations WHERE owner=?", (username,)).fetchall()],
         },
+        # module Objectifs (v2026.12.008) : objectifs du propriétaire
+        "goals": [dict(r) for r in conn.execute(
+            "SELECT * FROM goals WHERE owner=?", (username,)).fetchall()],
     }
 
 
@@ -108,6 +111,8 @@ def do_import(conn, username: str, body: dict) -> str | None:
         conn.execute("DELETE FROM tco_items WHERE owner=?", (username,))
         conn.execute("DELETE FROM loc_payments WHERE owner=?", (username,))
         conn.execute("DELETE FROM loc_contracts WHERE owner=?", (username,))
+        # module Objectifs (v2026.12.008) : suppression AVANT les comptes
+        conn.execute("DELETE FROM goals WHERE owner=?", (username,))
         conn.execute("DELETE FROM accounts WHERE owner=?", (username,))  # cascade enfants
         for a in body["accounts"]:
             conn.execute(
@@ -222,6 +227,18 @@ def do_import(conn, username: str, body: dict) -> str | None:
                     " category) VALUES (:transaction_id,:owner,:item_id,:category)",
                     {**im, "owner": username},
                 )
+        # module Objectifs (v2026.12.008) : restaurés APRÈS les comptes avec
+        # ids explicites — les sauvegardes anciennes n'ont pas la section « goals »
+        for g in body.get("goals") or []:
+            conn.execute(
+                "INSERT INTO goals (id, owner, name, kind, target_amount, target_date,"
+                " scope, classes, account_ids, include_debts, family, monthly_contribution,"
+                " return_pct, notes, active, created_at, updated_at)"
+                " VALUES (:id,:owner,:name,:kind,:target_amount,:target_date,:scope,"
+                ":classes,:account_ids,:include_debts,:family,:monthly_contribution,"
+                ":return_pct,:notes,:active,:created_at,:updated_at)",
+                {**g, "owner": username},
+            )
         conn.commit()
     except Exception as e:
         conn.rollback()

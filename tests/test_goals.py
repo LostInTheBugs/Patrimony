@@ -255,3 +255,25 @@ def test_08_historique_pace(admin_c):
     assert g["pace_month"] is not None
     assert abs(g["pace_month"] - 333.33) <= 40
     assert any(s["key"] == "observed" for s in g["scenarios"])
+
+
+def test_09_cycle_de_vie_export_import(admin_c):
+    """Cas 9 : export → « goals » présent, suppression, import → restauré (§5)."""
+    c = _new_member(admin_c, "obj-u9")
+    acc = _acc(c, "Compte U9")
+    _val(c, acc, 10000, date.today() - timedelta(days=1))
+    gid = _make_goal(c, "Projet U9", kind="custom", target_amount=25000)
+    # l'export clair contient la section « goals » avec l'objectif
+    exp = c.get("/api/export").json()
+    assert "goals" in exp
+    assert any(g["id"] == gid for g in exp["goals"])
+    # suppression réelle : l'objectif disparaît de la liste
+    r = c.delete(f"/api/goals/{gid}")
+    assert r.status_code in (200, 204), r.text
+    assert all(g["id"] != gid for g in _member_goals(c))
+    # import du fichier exporté : l'objectif est restauré à l'identique
+    r = c.post("/api/import", json=exp)
+    assert r.status_code == 200, r.text
+    g = _goal_by_id(_member_goals(c), gid)
+    assert g["name"] == "Projet U9"
+    assert g["target"] == 25000
