@@ -269,3 +269,25 @@ def test_erreurs_traduites_en_anglais(monkeypatch):
                headers={"Accept-Language": "en"})
     assert r2.status_code == 400
     assert r2.json()["detail"] == "Invalid check interval"
+
+
+def test_etat_applicateur_en_cours_et_journal():
+    """L'interface suit la mise à jour : version en cours et fin du journal de l'hôte."""
+    _state_file("x").parent.mkdir(parents=True, exist_ok=True)
+    _state_file("update-applier.json").write_text(
+        json.dumps({"seen_at": 100.0, "running": NEWER, "running_at": 99.0}), encoding="utf-8")
+    lignes = [f"[2026-12-14 20:00:{i:02d}] ligne {i}" for i in range(60)]
+    _state_file("update.log").write_text("\n".join(lignes) + "\n", encoding="utf-8")
+    st = _admin_client().get("/api/update").json()
+    assert st["applier"]["running"] == NEWER
+    assert st["applier"]["running_at"] == 99.0
+    assert st["log"] == lignes[-updates.LOG_TAIL_LINES:]
+
+
+def test_journal_absent_ou_volumineux():
+    assert updates.log_tail() == []          # crée aussi le dossier updates/
+    long = ["x" * 300 + f" {i}" for i in range(200)]       # > 16 Ko : seule la fin est lue
+    _state_file("update.log").write_text("\n".join(long), encoding="utf-8")
+    tail = updates.log_tail()
+    assert tail[-1] == long[-1]
+    assert len(tail) == updates.LOG_TAIL_LINES
