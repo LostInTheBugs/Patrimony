@@ -231,9 +231,15 @@ def goal_progress(conn, goal: dict, owners: list, settings: dict,
                 continue
             tot += _snap_native(by_acc, a["id"], d_iso) / fxr["rate"]
         history.append({"date": d_iso, "value": _r2(tot)})
-    v0, v_today = history[0]["value"], history[-1]["value"]
-    pace_months = ((today.year - hist_dates[0].year) * 12
-                   + today.month - hist_dates[0].month)
+    # SPEC §2.5 : le pace part du PREMIER point historique > 0 — un compte
+    # ouvert depuis moins de 12 mois ne doit pas voir son « zéro » initial
+    # compter comme progression (bug révélé par test_goals cas 8, mission O2).
+    v_today = history[-1]["value"]
+    i0 = next((i for i, h in enumerate(history) if h["value"] > 0), 0)
+    _d0 = history[i0]["date"]
+    d0 = date.fromisoformat(_d0) if isinstance(_d0, str) else _d0
+    v0 = history[i0]["value"]
+    pace_months = (today.year - d0.year) * 12 + today.month - d0.month
     pace_month = None
     if pace_months >= 3 and v_today - v0 > 0:
         pace_month = (v_today - v0) / pace_months
@@ -286,9 +292,12 @@ def goal_progress(conn, goal: dict, owners: list, settings: dict,
                     "value_at_target": _vat(caps)}
 
         rm_base, caps_base, reach_base_m = _project(r_base)
-        reach_base_m = reach_base_m or 0
         vat_base = _vat(caps_base)
+        # FIX O2 : la coercion « or 0 » doit venir APRÈS _scen — sinon
+        # reach_date = mois courant au lieu de None quand l'objectif n'est
+        # jamais atteint (bug révélé par test_goals cas 3).
         scenarios_out.append(_scen("base", r_base, caps_base, reach_base_m))
+        reach_base_m = reach_base_m or 0
         for key, pct in (("low", r_base - DELTA_PCT), ("high", r_base + DELTA_PCT)):
             _, caps, reach_m = _project(pct)
             scenarios_out.append(_scen(key, pct, caps, reach_m))

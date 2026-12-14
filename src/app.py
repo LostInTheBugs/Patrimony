@@ -46,6 +46,7 @@ from src.routes.simulations import router as simulations_router
 from src.routes.analytics import router as analytics_router
 from src.routes.review import router as review_router
 from src.routes.reliability import router as reliability_router
+from src.routes.goals import router as goals_router
 from src.routes.tco import router as tco_router
 from src.routes.cw import router as cw_router
 from src.routes.markets import router as markets_router
@@ -224,6 +225,7 @@ app.include_router(simulations_router)
 app.include_router(analytics_router)
 app.include_router(review_router)
 app.include_router(reliability_router)
+app.include_router(goals_router)
 app.include_router(tco_router)
 app.include_router(cw_router)
 app.include_router(markets_router)
