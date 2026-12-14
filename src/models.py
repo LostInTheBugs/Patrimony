@@ -136,6 +136,21 @@ class LoanIn(BaseModel):
     active: int = 1
 
 
+class GoalIn(BaseModel):
+    name: str
+    kind: str = "custom"
+    target_amount: float = 0
+    target_date: str | None = None
+    scope: str = "all"
+    classes: list[str] = []
+    account_ids: list[int] = []
+    include_debts: int = 0
+    family: int = 0
+    monthly_contribution: float = 0
+    return_pct: float | None = None
+    notes: str = ""
+
+
 class LocContractIn(BaseModel):
     account_id: int | None = None
     tenant: str = ""

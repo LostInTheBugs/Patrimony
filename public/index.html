@@ -303,6 +303,7 @@
       <a href="#" id="navDash" onclick="switchPage('dash')"><span class="e">📊</span> <span data-i18n="navDash">Tableau de bord</span></a>
       <a href="#" id="navEv" class="m-hide" onclick="switchPage('ev')"><span class="e">📈</span> <span data-i18n="navEv">Évolution</span></a>
       <a href="#" id="navRel" class="m-hide" onclick="switchPage('rel')"><span class="e">🩺</span> <span data-i18n="navRel">Fiabilité</span></a>
+      <a href="#" id="navGoal" class="m-hide" onclick="switchPage('goal')"><span class="e">🎯</span> <span data-i18n="navGoal">Objectifs</span></a>
       <a href="#" id="navActifs" onclick="navActifsTap()"><span class="e">💼</span> <span data-i18n="navActifs">Actifs</span></a>
       <a href="#" id="navAct" class="nav-sub m-hide" onclick="switchPage('act')"><span class="e">📈</span> <span data-i18n="navAct">Actions</span></a>
       <a href="#" id="navAv" class="nav-sub m-hide" onclick="switchPage('av')"><span class="e">🛡️</span> <span data-i18n="navAv">Assurance vie</span></a>
@@ -335,6 +336,7 @@
         <div class="sheet-handle"></div>
         <button onclick="goPage('ev')"><span class="e">📈</span> <span data-i18n="navEv">Évolution</span></button>
         <button onclick="goPage('rel')"><span class="e">🩺</span> <span data-i18n="navRel">Fiabilité</span></button>
+        <button onclick="goPage('goal')"><span class="e">🎯</span> <span data-i18n="navGoal">Objectifs</span></button>
         <button onclick="goPage('fire')"><span class="e">🔮</span> <span data-i18n="navSim">Simulateurs</span></button>
         <button onclick="goPage('params')"><span class="e">⚙️</span> <span data-i18n="navParams">Paramètres</span></button>
         <div style="height:1px;background:#1c242f;margin:6px 8px"></div>
@@ -469,6 +471,14 @@
         <div id="relWrap"><div class="muted">Chargement…</div></div>
         <div class="muted" style="font-size:12px;margin-top:8px" data-i18n="relHelp">Seuils de fraîcheur : 45 j (comptes, épargne, bourse, crowdfunding), 30 j (crypto), 120 j (métaux), 200 j (divers), 400 j (immobilier) ; 7 j si mise à jour automatique, taux de change 10 j, prix 7 j.</div>
       </div>
+    </section>
+
+    <!-- ---------- OBJECTIFS ---------- -->
+    <section id="pageGoal" class="hidden">
+      <div class="page-title"><h1>🎯 <span data-i18n="goalTitle">Objectifs</span></h1>
+        <button class="btn primary" id="goalAddBtn" onclick="goalModal(null)">＋ <span data-i18n="goalAdd">Nouvel objectif</span></button>
+      </div>
+      <div id="goalWrap"><div class="muted">Chargement…</div></div>
     </section>
 
     <!-- ---------- ACTIFS ---------- -->
@@ -867,6 +877,7 @@
           <div class="muted" id="fireVerdictSub" style="font-size:13px;margin-top:4px"></div>
           <div id="fireStats" style="font-size:12px;margin-top:10px;line-height:1.8;color:#8b949e"></div>
           <div id="fireSens" style="margin-top:10px"></div>
+          <div id="fireGoalBox" style="margin-top:10px;display:none"></div>
           <div id="mcBox" style="margin-top:12px" class="hidden">
             <div style="font-size:13px;font-weight:600">🎲 Monte-Carlo</div>
             <div id="mcBody" style="font-size:12px;line-height:1.8;color:#8b949e;margin-top:2px"></div>
@@ -1226,7 +1237,7 @@ avNote:'Un compte = un contrat. La classe Épargne = fonds €, la classe Bourse
   incHint:'12 derniers mois (opérations « revenu »)', incTot:'Total perçu sur la période : {v}',
   calTitle:'Échéances à venir', calHint:'12 prochains mois', calEmpty:'Aucune échéance à venir. Ajoutez une règle ci-dessous 👇',
   recTitle:'Clé de récupération', recNote:'Si vous perdez votre mot de passe, cette clé est le seul moyen de rouvrir le coffre — même l\'administrateur ne peut rien.', recStatusArm:'Clé de récupération active', recStatusNo:'Aucune clé — générez-en une : sans elle, un mot de passe oublié rend le compte irrécupérable.', recGen:'Générer la clé', recRegen:'Régénérer la clé', recArmSub:'Confirmez votre mot de passe actuel — il déverrouille la clé du coffre une seule fois, rien n\'est stocké.', recShowTitle:'Votre clé de récupération', recShowSub:'Conservez-la hors de cette application (papier, gestionnaire de mots de passe). Elle permet de récupérer le compte si le mot de passe est perdu. Elle ne sera plus jamais affichée.', recCopy:'Copier', recPrint:'Imprimer', recDone:'J\'ai noté la clé', recPrintTitle:'Clé de récupération du coffre', recLoginLink:'Mot de passe oublié ?', recLoginTitle:'Récupérer le compte', recLoginSub:'Entrez votre identifiant, la clé de récupération, puis choisissez un nouveau mot de passe.', recKeyLabel:'Clé de récupération', recErrBad:'Clé de récupération invalide.', recErrBadPwd:'Mot de passe actuel incorrect.', recErrUser:'Identifiant requis.', recErrUnavail:'Récupération impossible pour ce compte.', recRecover:'Récupérer',
-  evTitle:'Évolution du patrimoine', evAnnual:'Net worth par année', evAnnualHint:'dernière valorisation de décembre — année courante partielle', evDrvTitle:'Ce qui fait bouger le patrimoine', evDrvHint:'12 derniers mois — cliquez sur un mois pour le détail', evPoste:'Poste', evFlux:'Flux', evRev:'Revenus', evMkt:'Effet marché', evDelta:'Variation', evFlat:'Rien à signaler ce mois-ci — aucune classe n\'a bougé.', evFluxNote:'Flux = dépôts − retraits − dépenses · Revenus = dividendes, intérêts, loyers encaissés · Effet marché = tout le reste (prix et change)', rvTitle:'Bilan du mois', rvPartial:'en cours', rvNetEnd:'Patrimoine net fin de mois', rvVsPrev:'vs mois précédent', rvVsYear:'vs même mois an dernier', rvFxWarn:'Comptes exclus (taux de change inconnu) :', rvHdrItem:'Poste', rvHdrAmount:'Montant', rvHdrShare:'% du patrimoine début de mois', rvDeposits:'Versements', rvWithdrawals:'Retraits', rvExpenses:'Dépenses', rvIncome:'Revenus', rvMarket:'Effet marché', rvFx:'Effet change', rvDebt:'Dettes', rvTotal:'Variation totale', rvKindDeposit:'Dépôt', rvKindWithdrawal:'Retrait', rvKindExpense:'Dépense', rvKindIncome:'Revenu', rvValos:'Valorisation', rvNone:'Rien', relTitle:'Fiabilité des données', navRel:'Fiabilité', relScore:'Score de fraîcheur', relScoreSub:'% de la valeur à jour', relUpToDate:'Comptes à jour', relOrigin:'Automatiques vs manuels', relOldest:'Plus ancienne valorisation', relFx:'Devises', relAll:'Tous', relTodo:'À vérifier', relColStatus:'Statut', relColAccount:'Compte', relColClass:'Classe', relColOrigin:'Origine', relColLast:'Dernière mise à jour', relColValue:'Valeur', relColCheck:'À vérifier', relAuto:'auto', relManual:'manuel', relDaysAgo:'il y a {n} j', relNever:'jamais valorisé', relHelp:'Seuils de fraîcheur : 45 j (comptes, épargne, bourse, crowdfunding), 30 j (crypto), 120 j (métaux), 200 j (divers), 400 j (immobilier) ; 7 j si mise à jour automatique, taux de change 10 j, prix 7 j.', relNone:'Tout est à jour', rel_no_valuation:'aucune valorisation', rel_future_date:'date future', rel_stale:'périmé', rel_fx_missing:'taux de change manquant', rel_fx_stale:'taux de change périmé', rel_auto_empty:'source auto vide', rel_price_stale:'prix périmé', rel_jump:'saut de valorisation', rel_no_cost_basis:'prix de revient manquant',
+  evTitle:'Évolution du patrimoine', evAnnual:'Net worth par année', evAnnualHint:'dernière valorisation de décembre — année courante partielle', evDrvTitle:'Ce qui fait bouger le patrimoine', evDrvHint:'12 derniers mois — cliquez sur un mois pour le détail', evPoste:'Poste', evFlux:'Flux', evRev:'Revenus', evMkt:'Effet marché', evDelta:'Variation', evFlat:'Rien à signaler ce mois-ci — aucune classe n\'a bougé.', evFluxNote:'Flux = dépôts − retraits − dépenses · Revenus = dividendes, intérêts, loyers encaissés · Effet marché = tout le reste (prix et change)', rvTitle:'Bilan du mois', rvPartial:'en cours', rvNetEnd:'Patrimoine net fin de mois', rvVsPrev:'vs mois précédent', rvVsYear:'vs même mois an dernier', rvFxWarn:'Comptes exclus (taux de change inconnu) :', rvHdrItem:'Poste', rvHdrAmount:'Montant', rvHdrShare:'% du patrimoine début de mois', rvDeposits:'Versements', rvWithdrawals:'Retraits', rvExpenses:'Dépenses', rvIncome:'Revenus', rvMarket:'Effet marché', rvFx:'Effet change', rvDebt:'Dettes', rvTotal:'Variation totale', rvKindDeposit:'Dépôt', rvKindWithdrawal:'Retrait', rvKindExpense:'Dépense', rvKindIncome:'Revenu', rvValos:'Valorisation', rvNone:'Rien', relTitle:'Fiabilité des données', navRel:'Fiabilité', relScore:'Score de fraîcheur', relScoreSub:'% de la valeur à jour', relUpToDate:'Comptes à jour', relOrigin:'Automatiques vs manuels', relOldest:'Plus ancienne valorisation', relFx:'Devises', relAll:'Tous', relTodo:'À vérifier', relColStatus:'Statut', relColAccount:'Compte', relColClass:'Classe', relColOrigin:'Origine', relColLast:'Dernière mise à jour', relColValue:'Valeur', relColCheck:'À vérifier', relAuto:'auto', relManual:'manuel', relDaysAgo:'il y a {n} j', relNever:'jamais valorisé', relHelp:'Seuils de fraîcheur : 45 j (comptes, épargne, bourse, crowdfunding), 30 j (crypto), 120 j (métaux), 200 j (divers), 400 j (immobilier) ; 7 j si mise à jour automatique, taux de change 10 j, prix 7 j.', relNone:'Tout est à jour', rel_no_valuation:'aucune valorisation', rel_future_date:'date future', rel_stale:'périmé', rel_fx_missing:'taux de change manquant', rel_fx_stale:'taux de change périmé', rel_auto_empty:'source auto vide', rel_price_stale:'prix périmé', rel_jump:'saut de valorisation', rel_no_cost_basis:'prix de revient manquant', navGoal:'Objectifs', goalTitle:'Objectifs', goalAdd:'Nouvel objectif', goalEmpty:'Aucun objectif pour le moment', goalMonthsLeft:'dans {n} mois', goalDate:'Date cible', goalRequired:'Versement nécessaire', goalTargetExpenses:'cible = 6 mois de dépenses', goalTargetFire:'cible = règles FIRE', goalScenReturn:'Rendement', goalScenReach:'Atteint', goalScenValue:'Valeur', goalScenLow:'Prudent', goalScenHigh:'Favorable', goalScenObserved:'Rythme observé', goalScenBase:'Central', goalAssume:'Hypothèses : rendement {r} % ± 2 pt, inflation {i} %, capitalisation mensuelle', goalAssumeContrib:'versement mensuel', goalAssumeToday:'valeur d\'aujourd\'hui', goalDisclaimer:'Projections indicatives — ceci n\'est pas un conseil financier', goalTarget:'Cible', goalStReached:'Atteint', goalStOnTrack:'En bonne voie', goalStBehind:'En retard', goalStNoDate:'Sans date', goalStNoTarget:'Sans cible', goalKindCustom:'Personnalisé', goalKindProperty:'Immobilier', goalKindEmergency:'Épargne de précaution', goalKindFire:'FIRE', goalScopeAll:'Tout le patrimoine', goalScopeClasses:'Par classes', goalScopeAccounts:'Par comptes', goalMTtl:'Nouvel objectif', goalMTtlEdit:'Modifier l\'objectif', goalMName:'Nom', goalMKind:'Type', goalMTarget:'Montant cible', goalMDate:'Date cible', goalMScope:'Périmètre', goalMDeduct:'Déduire les crédits', goalMFamily:'Famille', goalMContrib:'Versement mensuel', goalMReturn:'Rendement attendu (%/an)', goalMNotes:'Notes', goalTargetHint:'0 = calculé automatiquement (urgence/FIRE)', goalErrName:'Le nom est obligatoire', goalDelAsk:'Supprimer cet objectif ?', goalDelConfirm:'Supprimer', goalFireTrack:'🎯 Suivre comme objectif',
   ruleKind:'Type',
   cfTitle:'Projection de trésorerie', cfHint:'12 prochains mois (règles périodiques)', cfNote:'Solde de départ : {v} (trésorerie actuelle des comptes courants). Projection mensuelle indicative.', cfNet:'Net mensuel', cfBal:'Solde projeté', cfNeg:'⚠️ solde projeté négatif',
   rulesTitle:'Règles périodiques', rulesN:'{n} règle(s) active(s)', rules0:'aucune règle — les flux apparaîtront dans le calendrier et la projection',
@@ -1435,7 +1446,7 @@ avNote:'One account = one contract. Savings class = funds €, Stocks class = un
   incHint:'last 12 months (“income” transactions)', incTot:'Total received over the period: {v}',
   calTitle:'Upcoming schedule', calHint:'next 12 months', calEmpty:'No upcoming entry. Add a rule below 👇',
   recTitle:'Recovery key', recNote:'If you lose your password, this key is the only way to reopen the vault — even the administrator cannot help.', recStatusArm:'Recovery key active', recStatusNo:'No key yet — generate one: without it, a forgotten password makes the account unrecoverable.', recGen:'Generate the key', recRegen:'Regenerate the key', recArmSub:'Confirm your current password — it unlocks the vault key once, nothing is stored.', recShowTitle:'Your recovery key', recShowSub:'Store it outside this application (paper, password manager). It lets you recover the account if the password is lost. It will never be shown again.', recCopy:'Copy', recPrint:'Print', recDone:'I saved the key', recPrintTitle:'Vault recovery key', recLoginLink:'Forgot password?', recLoginTitle:'Recover the account', recLoginSub:'Enter your username, the recovery key, then choose a new password.', recKeyLabel:'Recovery key', recErrBad:'Invalid recovery key.', recErrBadPwd:'Current password incorrect.', recErrUser:'Username required.', recErrUnavail:'Recovery unavailable for this account.', recRecover:'Recover',
-  evTitle:'Wealth evolution', evAnnual:'Net worth by year', evAnnualHint:'last December valuation — current year partial', evDrvTitle:'What is driving your wealth', evDrvHint:'last 12 months — click a month for the breakdown', evPoste:'Item', evFlux:'Flows', evRev:'Income', evMkt:'Market effect', evDelta:'Change', evFlat:'Nothing to report this month — no class moved.', evFluxNote:'Flows = deposits − withdrawals − expenses · Income = dividends, interest, rent received · Market effect = everything else (prices and FX)', rvTitle:'Monthly review', rvPartial:'in progress', rvNetEnd:'Net worth at month end', rvVsPrev:'vs previous month', rvVsYear:'vs same month last year', rvFxWarn:'Accounts excluded (unknown exchange rate):', rvHdrItem:'Item', rvHdrAmount:'Amount', rvHdrShare:'% of start-of-month wealth', rvDeposits:'Deposits', rvWithdrawals:'Withdrawals', rvExpenses:'Expenses', rvIncome:'Income', rvMarket:'Market effect', rvFx:'FX effect', rvDebt:'Debts', rvTotal:'Total change', rvKindDeposit:'Deposit', rvKindWithdrawal:'Withdrawal', rvKindExpense:'Expense', rvKindIncome:'Income', rvValos:'Valuation', rvNone:'Nothing', relTitle:'Data reliability', navRel:'Reliability', relScore:'Freshness score', relScoreSub:'% of value up to date', relUpToDate:'Up-to-date accounts', relOrigin:'Automatic vs manual', relOldest:'Oldest valuation', relFx:'Currencies', relAll:'All', relTodo:'To check', relColStatus:'Status', relColAccount:'Account', relColClass:'Class', relColOrigin:'Origin', relColLast:'Last update', relColValue:'Value', relColCheck:'To check', relAuto:'auto', relManual:'manual', relDaysAgo:'{n} d ago', relNever:'never valued', relHelp:'Freshness thresholds: 45 d (accounts, savings, stocks, crowdfunding), 30 d (crypto), 120 d (metals), 200 d (misc), 400 d (real estate); 7 d when updated automatically, FX rates 10 d, prices 7 d.', relNone:'Everything is up to date', rel_no_valuation:'no valuation', rel_future_date:'future date', rel_stale:'stale', rel_fx_missing:'missing FX rate', rel_fx_stale:'stale FX rate', rel_auto_empty:'empty auto source', rel_price_stale:'stale price', rel_jump:'valuation jump', rel_no_cost_basis:'missing cost basis',
+  evTitle:'Wealth evolution', evAnnual:'Net worth by year', evAnnualHint:'last December valuation — current year partial', evDrvTitle:'What is driving your wealth', evDrvHint:'last 12 months — click a month for the breakdown', evPoste:'Item', evFlux:'Flows', evRev:'Income', evMkt:'Market effect', evDelta:'Change', evFlat:'Nothing to report this month — no class moved.', evFluxNote:'Flows = deposits − withdrawals − expenses · Income = dividends, interest, rent received · Market effect = everything else (prices and FX)', rvTitle:'Monthly review', rvPartial:'in progress', rvNetEnd:'Net worth at month end', rvVsPrev:'vs previous month', rvVsYear:'vs same month last year', rvFxWarn:'Accounts excluded (unknown exchange rate):', rvHdrItem:'Item', rvHdrAmount:'Amount', rvHdrShare:'% of start-of-month wealth', rvDeposits:'Deposits', rvWithdrawals:'Withdrawals', rvExpenses:'Expenses', rvIncome:'Income', rvMarket:'Market effect', rvFx:'FX effect', rvDebt:'Debts', rvTotal:'Total change', rvKindDeposit:'Deposit', rvKindWithdrawal:'Withdrawal', rvKindExpense:'Expense', rvKindIncome:'Income', rvValos:'Valuation', rvNone:'Nothing', relTitle:'Data reliability', navRel:'Reliability', relScore:'Freshness score', relScoreSub:'% of value up to date', relUpToDate:'Up-to-date accounts', relOrigin:'Automatic vs manual', relOldest:'Oldest valuation', relFx:'Currencies', relAll:'All', relTodo:'To check', relColStatus:'Status', relColAccount:'Account', relColClass:'Class', relColOrigin:'Origin', relColLast:'Last update', relColValue:'Value', relColCheck:'To check', relAuto:'auto', relManual:'manual', relDaysAgo:'{n} d ago', relNever:'never valued', relHelp:'Freshness thresholds: 45 d (accounts, savings, stocks, crowdfunding), 30 d (crypto), 120 d (metals), 200 d (misc), 400 d (real estate); 7 d when updated automatically, FX rates 10 d, prices 7 d.', relNone:'Everything is up to date', rel_no_valuation:'no valuation', rel_future_date:'future date', rel_stale:'stale', rel_fx_missing:'missing FX rate', rel_fx_stale:'stale FX rate', rel_auto_empty:'empty auto source', rel_price_stale:'stale price', rel_jump:'valuation jump', rel_no_cost_basis:'missing cost basis', navGoal:'Goals', goalTitle:'Goals', goalAdd:'New goal', goalEmpty:'No goals yet', goalMonthsLeft:'in {n} months', goalDate:'Target date', goalRequired:'Required contribution', goalTargetExpenses:'target = 6 months of expenses', goalTargetFire:'target = FIRE rules', goalScenReturn:'Return', goalScenReach:'Reached', goalScenValue:'Value', goalScenLow:'Conservative', goalScenHigh:'Favorable', goalScenObserved:'Observed pace', goalScenBase:'Central', goalAssume:'Assumptions: return {r} % ± 2 pp, inflation {i} %, monthly compounding', goalAssumeContrib:'monthly contribution', goalAssumeToday:'today\'s value', goalDisclaimer:'Indicative projections — this is not financial advice', goalTarget:'Target', goalStReached:'Reached', goalStOnTrack:'On track', goalStBehind:'Behind', goalStNoDate:'No date', goalStNoTarget:'No target', goalKindCustom:'Custom', goalKindProperty:'Property', goalKindEmergency:'Emergency fund', goalKindFire:'FIRE', goalScopeAll:'All wealth', goalScopeClasses:'By classes', goalScopeAccounts:'By accounts', goalMTtl:'New goal', goalMTtlEdit:'Edit goal', goalMName:'Name', goalMKind:'Type', goalMTarget:'Target amount', goalMDate:'Target date', goalMScope:'Scope', goalMDeduct:'Deduct loans', goalMFamily:'Family', goalMContrib:'Monthly contribution', goalMReturn:'Expected return (%/yr)', goalMNotes:'Notes', goalTargetHint:'0 = calculated automatically (emergency/FIRE)', goalErrName:'Name is required', goalDelAsk:'Delete this goal?', goalDelConfirm:'Delete', goalFireTrack:'🎯 Track as goal',
   ruleKind:'Type',
   cfTitle:'Cash-flow projection', cfHint:'next 12 months (recurring rules)', cfNote:'Starting balance: {v} (current cash accounts). Indicative monthly projection.', cfNet:'Monthly net', cfBal:'Projected balance', cfNeg:'⚠️ projected balance turns negative',
   rulesTitle:'Recurring rules', rulesN:'{n} active rule(s)', rules0:'no rule — flows will appear in the calendar and projection',
@@ -1643,7 +1654,7 @@ avNote:'Ein Konto = ein Vertrag. Sparklasse = fonds €, Wertpapierklasse = UC. 
   incHint:'letzte 12 Monate (« Einkunft »-Transaktionen)', incTot:'Gesamt erhalten im Zeitraum: {v}',
   calTitle:'Kommende Fälligkeiten', calHint:'nächste 12 Monate', calEmpty:'Keine künftige Fälligkeit. Unten eine Regel hinzufügen 👇',
   recTitle:'Wiederherstellungsschlüssel', recNote:'Wenn Sie Ihr Passwort verlieren, ist dieser Schlüssel der einzige Weg, den Tresor zu öffnen — auch der Administrator kann nichts tun.', recStatusArm:'Wiederherstellungsschlüssel aktiv', recStatusNo:'Noch kein Schlüssel — erzeugen Sie einen: ohne ihn ist ein vergessenes Passwort unwiederbringlich.', recGen:'Schlüssel erzeugen', recRegen:'Schlüssel neu erzeugen', recArmSub:'Bestätigen Sie Ihr aktuelles Passwort — es entsperrt den Tresorschlüssel einmalig, nichts wird gespeichert.', recShowTitle:'Ihr Wiederherstellungsschlüssel', recShowSub:'Bewahren Sie ihn außerhalb dieser Anwendung auf (Papier, Passwortmanager). Er erlaubt die Wiederherstellung bei verlorenem Passwort. Er wird nie wieder angezeigt.', recCopy:'Kopieren', recPrint:'Drucken', recDone:'Ich habe den Schlüssel notiert', recPrintTitle:'Wiederherstellungsschlüssel des Tresors', recLoginLink:'Passwort vergessen?', recLoginTitle:'Konto wiederherstellen', recLoginSub:'Benutzername, Wiederherstellungsschlüssel und neues Passwort eingeben.', recKeyLabel:'Wiederherstellungsschlüssel', recErrBad:'Ungültiger Wiederherstellungsschlüssel.', recErrBadPwd:'Aktuelles Passwort falsch.', recErrUser:'Benutzername erforderlich.', recErrUnavail:'Wiederherstellung für dieses Konto nicht möglich.', recRecover:'Wiederherstellen',
-  evTitle:'Vermögensentwicklung', evAnnual:'Nettovermögen pro Jahr', evAnnualHint:'letzte Dezember-Bewertung — laufendes Jahr anteilig', evDrvTitle:'Was das Vermögen bewegt', evDrvHint:'letzte 12 Monate — Monat für Details anklicken', evPoste:'Position', evFlux:'Flüsse', evRev:'Einkünfte', evMkt:'Markteffekt', evDelta:'Veränderung', evFlat:'Diesen Monat nichts zu melden — keine Klasse hat sich bewegt.', evFluxNote:'Flüsse = Einzahlungen − Auszahlungen − Ausgaben · Einkünfte = erhaltene Dividenden, Zinsen, Mieten · Markteffekt = alles andere (Kurse und Wechselkurs)', rvTitle:'Monatsbilanz', rvPartial:'laufend', rvNetEnd:'Nettovermögen Monatsende', rvVsPrev:'vs. Vormonat', rvVsYear:'vs. Vorjahresmonat', rvFxWarn:'Ausgeschlossene Konten (unbekannter Wechselkurs):', rvHdrItem:'Position', rvHdrAmount:'Betrag', rvHdrShare:'% des Vermögens zu Monatsbeginn', rvDeposits:'Einzahlungen', rvWithdrawals:'Auszahlungen', rvExpenses:'Ausgaben', rvIncome:'Einkünfte', rvMarket:'Markteffekt', rvFx:'Währungseffekt', rvDebt:'Schulden', rvTotal:'Gesamtveränderung', rvKindDeposit:'Einzahlung', rvKindWithdrawal:'Auszahlung', rvKindExpense:'Ausgabe', rvKindIncome:'Einkunft', rvValos:'Bewertung', rvNone:'Nichts', relTitle:'Datenzuverlässigkeit', navRel:'Zuverlässigkeit', relScore:'Aktualitäts-Score', relScoreSub:'% des Werts auf dem neuesten Stand', relUpToDate:'Aktuelle Konten', relOrigin:'Automatisch vs manuell', relOldest:'Älteste Bewertung', relFx:'Währungen', relAll:'Alle', relTodo:'Zu prüfen', relColStatus:'Status', relColAccount:'Konto', relColClass:'Klasse', relColOrigin:'Herkunft', relColLast:'Letzte Aktualisierung', relColValue:'Wert', relColCheck:'Zu prüfen', relAuto:'auto', relManual:'manuell', relDaysAgo:'vor {n} T.', relNever:'nie bewertet', relHelp:'Aktualitätsschwellen: 45 T. (Konten, Sparen, Aktien, Crowdfunding), 30 T. (Krypto), 120 T. (Metalle), 200 T. (Sonstiges), 400 T. (Immobilien); 7 T. bei automatischer Aktualisierung, Devisenkurse 10 T., Preise 7 T.', relNone:'Alles ist auf dem neuesten Stand', rel_no_valuation:'keine Bewertung', rel_future_date:'zukünftiges Datum', rel_stale:'veraltet', rel_fx_missing:'fehlender Devisenkurs', rel_fx_stale:'veralteter Devisenkurs', rel_auto_empty:'leere Auto-Quelle', rel_price_stale:'veralteter Preis', rel_jump:'Bewertungssprung', rel_no_cost_basis:'fehlender Aschafungswäert',
+  evTitle:'Vermögensentwicklung', evAnnual:'Nettovermögen pro Jahr', evAnnualHint:'letzte Dezember-Bewertung — laufendes Jahr anteilig', evDrvTitle:'Was das Vermögen bewegt', evDrvHint:'letzte 12 Monate — Monat für Details anklicken', evPoste:'Position', evFlux:'Flüsse', evRev:'Einkünfte', evMkt:'Markteffekt', evDelta:'Veränderung', evFlat:'Diesen Monat nichts zu melden — keine Klasse hat sich bewegt.', evFluxNote:'Flüsse = Einzahlungen − Auszahlungen − Ausgaben · Einkünfte = erhaltene Dividenden, Zinsen, Mieten · Markteffekt = alles andere (Kurse und Wechselkurs)', rvTitle:'Monatsbilanz', rvPartial:'laufend', rvNetEnd:'Nettovermögen Monatsende', rvVsPrev:'vs. Vormonat', rvVsYear:'vs. Vorjahresmonat', rvFxWarn:'Ausgeschlossene Konten (unbekannter Wechselkurs):', rvHdrItem:'Position', rvHdrAmount:'Betrag', rvHdrShare:'% des Vermögens zu Monatsbeginn', rvDeposits:'Einzahlungen', rvWithdrawals:'Auszahlungen', rvExpenses:'Ausgaben', rvIncome:'Einkünfte', rvMarket:'Markteffekt', rvFx:'Währungseffekt', rvDebt:'Schulden', rvTotal:'Gesamtveränderung', rvKindDeposit:'Einzahlung', rvKindWithdrawal:'Auszahlung', rvKindExpense:'Ausgabe', rvKindIncome:'Einkunft', rvValos:'Bewertung', rvNone:'Nichts', relTitle:'Datenzuverlässigkeit', navRel:'Zuverlässigkeit', relScore:'Aktualitäts-Score', relScoreSub:'% des Werts auf dem neuesten Stand', relUpToDate:'Aktuelle Konten', relOrigin:'Automatisch vs manuell', relOldest:'Älteste Bewertung', relFx:'Währungen', relAll:'Alle', relTodo:'Zu prüfen', relColStatus:'Status', relColAccount:'Konto', relColClass:'Klasse', relColOrigin:'Herkunft', relColLast:'Letzte Aktualisierung', relColValue:'Wert', relColCheck:'Zu prüfen', relAuto:'auto', relManual:'manuell', relDaysAgo:'vor {n} T.', relNever:'nie bewertet', relHelp:'Aktualitätsschwellen: 45 T. (Konten, Sparen, Aktien, Crowdfunding), 30 T. (Krypto), 120 T. (Metalle), 200 T. (Sonstiges), 400 T. (Immobilien); 7 T. bei automatischer Aktualisierung, Devisenkurse 10 T., Preise 7 T.', relNone:'Alles ist auf dem neuesten Stand', rel_no_valuation:'keine Bewertung', rel_future_date:'zukünftiges Datum', rel_stale:'veraltet', rel_fx_missing:'fehlender Devisenkurs', rel_fx_stale:'veralteter Devisenkurs', rel_auto_empty:'leere Auto-Quelle', rel_price_stale:'veralteter Preis', rel_jump:'Bewertungssprung', rel_no_cost_basis:'fehlender Anschaffungswert', navGoal:'Ziele', goalTitle:'Ziele', goalAdd:'Neues Ziel', goalEmpty:'Noch keine Ziele', goalMonthsLeft:'in {n} Monaten', goalDate:'Zieldatum', goalRequired:'Nötige Sparrate', goalTargetExpenses:'Ziel = 6 Monatsausgaben', goalTargetFire:'Ziel = FIRE-Regeln', goalScenReturn:'Rendite', goalScenReach:'Erreicht', goalScenValue:'Wert', goalScenLow:'Konservativ', goalScenHigh:'Günstig', goalScenObserved:'Beobachtetes Tempo', goalScenBase:'Zentral', goalAssume:'Annahmen: Rendite {r} % ± 2 Pp., Inflation {i} %, monatliche Verzinsung', goalAssumeContrib:'monatliche Einzahlung', goalAssumeToday:'Wert von heute', goalDisclaimer:'Orientierungswerte — keine Finanzberatung', goalTarget:'Ziel', goalStReached:'Erreicht', goalStOnTrack:'Auf Kurs', goalStBehind:'Verzug', goalStNoDate:'Ohne Datum', goalStNoTarget:'Ohne Ziel', goalKindCustom:'Eigens', goalKindProperty:'Immobilie', goalKindEmergency:'Notreserve', goalKindFire:'FIRE', goalScopeAll:'Gesamtes Vermögen', goalScopeClasses:'Nach Klassen', goalScopeAccounts:'Nach Konten', goalMTtl:'Neues Ziel', goalMTtlEdit:'Ziel bearbeiten', goalMName:'Name', goalMKind:'Typ', goalMTarget:'Zielbetrag', goalMDate:'Zieldatum', goalMScope:'Bereich', goalMDeduct:'Kredite abziehen', goalMFamily:'Familie', goalMContrib:'Monatliche Einzahlung', goalMReturn:'Erwartete Rendite (%/Jahr)', goalMNotes:'Notizen', goalTargetHint:'0 = automatisch berechnet (Notreserve/FIRE)', goalErrName:'Name ist erforderlich', goalDelAsk:'Dieses Ziel löschen?', goalDelConfirm:'Löschen', goalFireTrack:'🎯 Als Ziel verfolgen',
   ruleKind:'Typ',
   cfTitle:'Liquiditätsprojektion', cfHint:'nächste 12 Monate (periodische Regeln)', cfNote:'Startguthaben: {v} (aktuelle Girokonten). Monatliche Richtwert-Projektion.', cfNet:'Monatsnetto', cfBal:'Projizierter Saldo', cfNeg:'⚠️ projizierter Saldo negativ',
   rulesTitle:'Periodische Regeln', rulesN:'{n} aktive Regel(n)', rules0:'keine Regel — Flüsse erscheinen im Kalender und der Projektion',
@@ -1852,7 +1863,7 @@ avNote:'Ee Konto = ee Kontrakt. Spuerklass = fonds €, Bourse-Klass = UC. Erfaa
   incHint:'lescht 12 Méint (« Akommes »-Transaktiounen)', incTot:'Total erhale vum Zäitraum: {v}',
   calTitle:'Fällegkeeten déi kommen', calHint:'nächst 12 Méint', calEmpty:'Keng kënfteg Fällegkeet. Füügt hei drënner eng Regel derbäi 👇',
   recTitle:'Erëmgewënnungsschlëssel', recNote:'Wann Dir Äert Passwuert verléiert, ass dëse Schlëssel deen eenzege Wee fir den Tresor opzemaachen — och den Administrator kann näischt maachen.', recStatusArm:'Erëmgewënnungsschlëssel aktiv', recStatusNo:'Nach kee Schlëssel — generéiert een: ouni hien ass e vergiesst Passwuert net ze recuperéieren.', recGen:'Schlëssel generéieren', recRegen:'Schlëssel nei generéieren', recArmSub:'Bestätegt Äert aktuellt Passwuert — et spärrt den Tresorschlëssel eemol op, näischt gëtt gespäichert.', recShowTitle:'Ären Erëmgewënnungsschlëssel', recShowSub:'Haalt en ausserhalb vun dëser Applikatioun (Pabeier, Passwuertmanager). E erlaabt d\'Konto ze recuperéieren wann d\'Passwuert verluer ass. E gëtt ni méi gewisen.', recCopy:'Kopéieren', recPrint:'Drécken', recDone:'Ech hunn de Schlëssel notéiert', recPrintTitle:'Erëmgewënnungsschlëssel vum Tresor', recLoginLink:'Passwuert vergiess?', recLoginTitle:'Konto recuperéieren', recLoginSub:'Benotzernumm, Erëmgewënnungsschlëssel an neit Passwuert aginn.', recKeyLabel:'Erëmgewënnungsschlëssel', recErrBad:'Ongëltegen Erëmgewënnungsschlëssel.', recErrBadPwd:'Aktuellt Passwuert falsch.', recErrUser:'Benotzernumm néideg.', recErrUnavail:'Erëmgewënnung fir dëst Konto net méiglech.', recRecover:'Recuperéieren',
-  evTitle:'Entwécklung vum Verméigen', evAnnual:'Nettoverméigen pro Joer', evAnnualHint:'lescht Dezember-Bewäertung — aktuellt Joer deelweis', evDrvTitle:'Wat de Verméigen beweegt', evDrvHint:'lescht 12 Méint — klickt op e Mount fir Detailer', evPoste:'Post', evFlux:'Fléiss', evRev:'Akommen', evMkt:'Maarteffet', evDelta:'Verännerung', evFlat:'Dëse Mount näischt ze mellen — keng Klass huet sech beweegt.', evFluxNote:'Fléiss = Abezuelungen − Auszuelungen − Ausgaben · Akommen = Dividenden, Zënsen, Loyer · Maarteffet = alles anescht (Kursen a Wiesselkurs)', rvTitle:'Bilan vum Mount', rvPartial:'am Gaang', rvNetEnd:'Nettoverméigen Enn vum Mount', rvVsPrev:'vs. virdrunge Mount', rvVsYear:'vs. selwechte Mount viraacht Joer', rvFxWarn:'Ausgeschlossene Konten (onbekannte Wiesselkurs):', rvHdrItem:'Post', rvHdrAmount:'Betrag', rvHdrShare:'% vum Verméigen Ufank vum Mount', rvDeposits:'Abezuelungen', rvWithdrawals:'Auszuelungen', rvExpenses:'Ausgaben', rvIncome:'Akommen', rvMarket:'Maarteffet', rvFx:'Wiesselkurseffet', rvDebt:'Scholden', rvTotal:'Total Verännerung', rvKindDeposit:'Abezuelung', rvKindWithdrawal:'Auszuelung', rvKindExpense:'Ausgab', rvKindIncome:'Akomme', rvValos:'Bewäertung', rvNone:'Näischt', relTitle:'Zouverlässegkeet vun den Donnéeën', navRel:'Zouverlässegkeet', relScore:'Aktualitéits-Score', relScoreSub:'% vum Wäert op Stand', relUpToDate:'Konten op Stand', relOrigin:'Automatesch vs manuell', relOldest:'eelst Bewäertung', relFx:'Währungen', relAll:'All', relTodo:'Zu iwwerpréiften', relColStatus:'Status', relColAccount:'Kont', relColClass:'Klass', relColOrigin:'Origin', relColLast:'Lescht Aktualiséierung', relColValue:'Wäert', relColCheck:'Zu iwwerpréiften', relAuto:'auto', relManual:'manuell', relDaysAgo:'virun {n} D.', relNever:'ni bewäert', relHelp:'Aktualitéitsschwellen: 45 D. (Konten, Spueren, Aktien, Crowdfunding), 30 D. (Krypto), 120 D. (Metaller), 200 D. (Sonstegt), 400 D. (Immobilien); 7 D. bei automatischer Aktualiséierung, Wiesselkurse 10 D., Präisser 7 D.', relNone:'Alles ass op Stand', rel_no_valuation:'keng Bewäertung', rel_future_date:'zukunftlecht Datum', rel_stale:'veraltert', rel_fx_missing:'fehlende Wiesselkurs', rel_fx_stale:'veralterte Wiesselkurs', rel_auto_empty:'eidel Auto-Quell', rel_price_stale:'veralterte Präis', rel_jump:'Bewäertungsspronng', rel_no_cost_basis:'fehlenden Aschafungswäert',
+  evTitle:'Entwécklung vum Verméigen', evAnnual:'Nettoverméigen pro Joer', evAnnualHint:'lescht Dezember-Bewäertung — aktuellt Joer deelweis', evDrvTitle:'Wat de Verméigen beweegt', evDrvHint:'lescht 12 Méint — klickt op e Mount fir Detailer', evPoste:'Post', evFlux:'Fléiss', evRev:'Akommen', evMkt:'Maarteffet', evDelta:'Verännerung', evFlat:'Dëse Mount näischt ze mellen — keng Klass huet sech beweegt.', evFluxNote:'Fléiss = Abezuelungen − Auszuelungen − Ausgaben · Akommen = Dividenden, Zënsen, Loyer · Maarteffet = alles anescht (Kursen a Wiesselkurs)', rvTitle:'Bilan vum Mount', rvPartial:'am Gaang', rvNetEnd:'Nettoverméigen Enn vum Mount', rvVsPrev:'vs. virdrunge Mount', rvVsYear:'vs. selwechte Mount viraacht Joer', rvFxWarn:'Ausgeschlossene Konten (onbekannte Wiesselkurs):', rvHdrItem:'Post', rvHdrAmount:'Betrag', rvHdrShare:'% vum Verméigen Ufank vum Mount', rvDeposits:'Abezuelungen', rvWithdrawals:'Auszuelungen', rvExpenses:'Ausgaben', rvIncome:'Akommen', rvMarket:'Maarteffet', rvFx:'Wiesselkurseffet', rvDebt:'Scholden', rvTotal:'Total Verännerung', rvKindDeposit:'Abezuelung', rvKindWithdrawal:'Auszuelung', rvKindExpense:'Ausgab', rvKindIncome:'Akomme', rvValos:'Bewäertung', rvNone:'Näischt', relTitle:'Zouverlässegkeet vun den Donnéeën', navRel:'Zouverlässegkeet', relScore:'Aktualitéits-Score', relScoreSub:'% vum Wäert op Stand', relUpToDate:'Konten op Stand', relOrigin:'Automatesch vs manuell', relOldest:'eelst Bewäertung', relFx:'Währungen', relAll:'All', relTodo:'Zu iwwerpréiften', relColStatus:'Status', relColAccount:'Kont', relColClass:'Klass', relColOrigin:'Origin', relColLast:'Lescht Aktualiséierung', relColValue:'Wäert', relColCheck:'Zu iwwerpréiften', relAuto:'auto', relManual:'manuell', relDaysAgo:'virun {n} D.', relNever:'ni bewäert', relHelp:'Aktualitéitsschwellen: 45 D. (Konten, Spueren, Aktien, Crowdfunding), 30 D. (Krypto), 120 D. (Metaller), 200 D. (Sonstegt), 400 D. (Immobilien); 7 D. bei automatischer Aktualiséierung, Wiesselkurse 10 D., Präisser 7 D.', relNone:'Alles ass op Stand', rel_no_valuation:'keng Bewäertung', rel_future_date:'zukunftlecht Datum', rel_stale:'veraltert', rel_fx_missing:'fehlende Wiesselkurs', rel_fx_stale:'veralterte Wiesselkurs', rel_auto_empty:'eidel Auto-Quell', rel_price_stale:'veralterte Präis', rel_jump:'Bewäertungsspronng', rel_no_cost_basis:'fehlenden Aschafungswäert', navGoal:'Ziler', goalTitle:'Ziler', goalAdd:'Neit Zil', goalEmpty:'Nach keng Ziler', goalMonthsLeft:'an {n} Mount', goalDate:'Zildatum', goalRequired:'Néidege Spuerquot', goalTargetExpenses:'Zil = 6 Mounts Ausgaben', goalTargetFire:'Zil = FIRE Regelen', goalScenReturn:'Rendement', goalScenReach:'Erreecht', goalScenValue:'Wäert', goalScenLow:'Konservativ', goalScenHigh:'Gënschteg', goalScenObserved:'Beobachtegt Tempo', goalScenBase:'Zentral', goalAssume:'Unnahen: Rendement {r} % ± 2 Pp., Inflatioun {i} %, Mountlech Verschnëttung', goalAssumeContrib:'Mountlech Ablage', goalAssumeToday:'Wäert vun haut', goalDisclaimer:'Orientéierungswäerter — keng Finanzberodung', goalTarget:'Zil', goalStReached:'Erreecht', goalStOnTrack:'Um Wee', goalStBehind:'am Verzug', goalStNoDate:'Ouni Datum', goalStNoTarget:'Ouni Zil', goalKindCustom:'Perséinlech', goalKindProperty:'Immobilie', goalKindEmergency:'Noutspuernis', goalKindFire:'FIRE', goalScopeAll:'Ganzt Verméigen', goalScopeClasses:'No Klassen', goalScopeAccounts:'No Konten', goalMTtl:'Neit Zil', goalMTtlEdit:'Zil bearbechten', goalMName:'Numm', goalMKind:'Typ', goalMTarget:'Zilbetrag', goalMDate:'Zildatum', goalMScope:'Beräich', goalMDeduct:'Krediter ofzéien', goalMFamily:'Famillj', goalMContrib:'Mountlech Ablage', goalMReturn:'Erwaart Rendement (%/Joor)', goalMNotes:'Notizen', goalTargetHint:'0 = automatesch berechent (Nout/FIRE)', goalErrName:'Numm ass obligatoresch', goalDelAsk:'Dëst Zil läschen?', goalDelConfirm:'Läschen', goalFireTrack:'🎯 Als Zil verfollegen',
   ruleKind:'Typ',
   cfTitle:'Projektioun vun der Liquiditéit', cfHint:'nächst 12 Méint (periodesch Regelen)', cfNote:'Startguthaben: {v} (aktuell Konten). Méintlech indikativ Projektioun.', cfNet:'Netto pro Mount', cfBal:'Projizéierte Saldo', cfNeg:'⚠️ projizéierte Saldo negativ',
   rulesTitle:'Periodesch Regelen', rulesN:'{n} aktiv Regel(en)', rules0:'kee Regel — Fléiss erschéngen am Kalennar an der Projektioun',
@@ -2001,12 +2012,12 @@ function switchPage(p) {
   if (MEMBER && (p === 'fire' || p === 'params')) p = 'dash';  // hors périmètre vue membre
   CUR_PAGE = p;
   closeSheets();
-  ['dash','ev','rel','actifs','act','av','loan','est','cw','crowd','ops','rev','fire','params'].forEach(x => $('page'+x[0].toUpperCase()+x.slice(1)).classList.toggle('hidden', x!==p));
+  ['dash','ev','rel','goal','actifs','act','av','loan','est','cw','crowd','ops','rev','fire','params'].forEach(x => $('page'+x[0].toUpperCase()+x.slice(1)).classList.toggle('hidden', x!==p));
   // highlight : les pages dédiées d'actifs éclairent Actifs ; sur mobile,
-  // Évolution/Fiabilité/Simulateurs/Paramètres vivent sous « ⋯ Plus »
+  // Évolution/Fiabilité/Objectifs/Simulateurs/Paramètres vivent sous « ⋯ Plus »
   const parent = ({act:'actifs', av:'actifs', loan:'actifs', est:'actifs', cw:'actifs', crowd:'actifs', fire:'sim'})[p] || p;
   const cap = parent[0].toUpperCase() + parent.slice(1);
-  const morePages = {ev:1, rel:1, sim:1, params:1};
+  const morePages = {ev:1, rel:1, goal:1, sim:1, params:1};
   const isMobile = window.matchMedia('(max-width:900px)').matches;
   document.querySelectorAll('nav a').forEach(a => {
     let on = a.id === 'nav' + cap;
@@ -2017,6 +2028,7 @@ function switchPage(p) {
   if (p==='dash') { loadSummary(); loadHistory(); loadBench(); }
   if (p==='ev') { loadEv(); }
   if (p==='rel') { loadRel(); }
+  if (p==='goal') { goalLoad(); }
   if (p==='actifs') { loadAccounts(); }
   if (p==='act') { actLoad(); }
   if (p==='av') { avLoad(); }
@@ -3456,6 +3468,178 @@ function renderRel() {
 }
 
 
+/* ---------- objectifs ---------- */
+let GOALS = [], GOAL_DEF = {}, GOAL_CHARTS = {};
+const GOAL_EMOJI = {property:'🏠', emergency:'🛟', fire:'🔥', custom:'🎯'};
+const GOAL_DOT = {reached:'✅', on_track:'🟢', behind:'🟠', no_date:'⚪', no_target:'⚪'};
+const GOAL_ST_KEY={reached:'goalStReached', on_track:'goalStOnTrack', behind:'goalStBehind', no_date:'goalStNoDate', no_target:'goalStNoTarget'};
+async function goalLoad() {
+  const wrap = $('goalWrap');
+  try { const d = await api('/api/goals'); GOALS = d.goals || []; GOAL_DEF = d.defaults || {}; }
+  catch(e) { wrap.innerHTML = '<div class="muted">'+esc(e.message || e)+'</div>'; return; }
+  goalRender();
+}
+function goalScenName(k) {
+  return k === 'low' ? t('goalScenLow') : k === 'high' ? t('goalScenHigh')
+    : k === 'observed' ? t('goalScenObserved') : t('goalScenBase');
+}
+function goalChart(g) {
+  const cv = $('chGoal' + g.id);
+  if (!cv || !window.Chart || !g.series || !(g.series.labels || []).length) return;
+  const ds = [];
+  const mk = (key, color) => { if ((g.series[key] || []).length) ds.push({label: goalScenName(key), data: g.series[key], borderColor: color, tension: .25, pointRadius: 0, borderWidth: 2, fill: false}); };
+  mk('low', '#d29922'); mk('base', '#58a6ff'); mk('high', '#3fb950'); mk('observed', '#bc8cff');
+  if (g.target != null) ds.push({label: t('goalTarget'), data: g.series.labels.map(() => g.target), borderColor: '#8b949e', borderDash: [5, 4], pointRadius: 0, borderWidth: 1.5, fill: false});
+  GOAL_CHARTS[g.id] = new Chart(cv, {
+    type: 'line',
+    data: {labels: g.series.labels, datasets: ds},
+    options: {interaction: {mode: 'index', intersect: false},
+      plugins: {legend: {labels: {color: '#8b949e', font: {size: 10}}, boxWidth: 14},
+        tooltip: {callbacks: {label: c => ' ' + c.dataset.label + ': ' + (DISCRET ? '•••' : fmt(c.parsed.y))}}},
+      scales: {x: {grid: {color: '#1c242f'}, ticks: {color: '#8b949e', font: {size: 9}, autoSkip: true, maxTicksLimit: 12}},
+               y: {grid: {color: '#1c242f'}, ticks: {color: '#8b949e', font: {size: 9}, callback: v => DISCRET ? '' : fmt(v)}}}}
+  });
+}
+function goalRender() {
+  const wrap = $('goalWrap');
+  Object.keys(GOAL_CHARTS).forEach(k => GOAL_CHARTS[k].destroy()); GOAL_CHARTS = {};
+  const addBtn = $('goalAddBtn'); if (addBtn) addBtn.classList.toggle('hidden', !!MEMBER);
+  if (!GOALS.length) {
+    wrap.innerHTML = '<div class="muted" style="padding:10px 2px">' + esc(t('goalEmpty')) +
+      (MEMBER ? '' : ' <button class="btn" onclick="goalModal(null)">➕ ' + esc(t('goalAdd')) + '</button>') + '</div>';
+    return;
+  }
+  let h = '';
+  GOALS.forEach(g => {
+    const pct = g.progress_pct;
+    const barW = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+    const barCol = g.status === 'reached' ? '#3fb950' : g.status === 'on_track' ? '#58a6ff'
+      : g.status === 'behind' ? '#d29922' : '#8b949e';
+    let tnote = '';
+    if (g.target_source === 'expenses_6m') tnote = ' · <span class="muted">' + esc(t('goalTargetExpenses')) + '</span>';
+    else if (g.target_source === 'fire_rules') tnote = ' · <span class="muted">' + esc(t('goalTargetFire')) + '</span>';
+    const ml = (g.months_left == null) ? '' : ' · ' + esc(tF('goalMonthsLeft', {n: g.months_left}));
+    const btns = MEMBER ? '' :
+      '<button class="btn ghost" style="padding:2px 8px" onclick="goalModal(' + g.id + ')">✏</button>' +
+      '<button class="btn ghost" style="padding:2px 8px" onclick="goalDel(' + g.id + ')">🗑</button>';
+    h += '<div class="panel" style="margin-bottom:14px">';
+    h += '<h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' + (GOAL_EMOJI[g.kind] || '🎯') + ' <b>' + esc(g.name) + '</b>' +
+      ' <span class="muted" style="font-weight:400">' + (GOAL_DOT[g.status] || '⚪') + ' ' + esc(t(GOAL_ST_KEY[g.status] || 'goalStNoDate')) + '</span>' +
+      '<span style="margin-left:auto;display:flex;gap:6px">' + btns + '</span></h3>';
+    h += '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:4px"><b style="font-size:17px">' + mon(g.current) + '</b>' +
+      '<span class="muted">/ ' + (g.target == null ? '—' : mon(g.target)) + tnote + '</span>' +
+      '<span class="muted" style="margin-left:auto">' + (pct == null ? '—' : pct.toLocaleString(locale()) + ' %') + '</span></div>';
+    h += '<div style="background:#1c242f;border-radius:6px;height:8px;margin:6px 0 2px"><div style="width:' + barW + '%;height:8px;border-radius:6px;background:' + barCol + '"></div></div>';
+    h += '<div class="muted" style="font-size:12px">' + esc(t('goalDate')) + ' : ' + (g.target_date ? esc(g.target_date) : '—') + ml +
+      (g.required_month == null ? '' : ' · ' + esc(t('goalRequired')) + ' : ' + mon(g.required_month)) + '</div>';
+    const sc = (g.scenarios || []).filter(s => s && s.key);
+    if (sc.length) {
+      h += '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:8px">';
+      h += '<tr style="color:#8b949e;font-size:11px"><th align="left" style="padding:4px 6px"> </th><th align="right" style="padding:4px 6px">' + esc(t('goalScenReturn')) + '</th><th align="right" style="padding:4px 6px">' + esc(t('goalScenReach')) + '</th><th align="right" style="padding:4px 6px">' + esc(t('goalScenValue')) + '</th></tr>';
+      sc.forEach(s => {
+        h += '<tr><td style="padding:4px 6px">' + esc(goalScenName(s.key)) + '</td>' +
+          '<td align="right" style="padding:4px 6px">' + (s.return_pct == null ? '—' : esc(String(s.return_pct).replace('.', ',') + ' %')) + '</td>' +
+          '<td align="right" style="padding:4px 6px">' + esc(s.reach_date || '—') + '</td>' +
+          '<td align="right" style="padding:4px 6px">' + (s.value_at_target == null ? '—' : mon(s.value_at_target)) + '</td></tr>';
+      });
+      h += '</table>';
+    }
+    h += '<div class="chartbox" style="height:220px;margin-top:10px"><canvas id="chGoal' + g.id + '"></canvas></div>';
+    const a = g.assumptions || {};
+    if (a.return_pct != null) {
+      h += '<div class="muted" style="font-size:11.5px;margin-top:8px">' +
+        esc(tF('goalAssume', {r: String(a.return_pct).replace('.', ','), i: String(a.inflation_pct == null ? 0 : a.inflation_pct).replace('.', ',')})) +
+        (g.monthly_contribution > 0 ? ' · ' + esc(t('goalAssumeContrib')) + ' ' + mon(g.monthly_contribution) : '') +
+        (a.target_today != null ? ' · ' + esc(t('goalAssumeToday')) + ' ≈ ' + mon(a.target_today) : '') + '</div>';
+    }
+    h += '<div class="muted" style="font-size:11px;margin-top:6px">⚠️ ' + esc(t('goalDisclaimer')) + '</div>';
+    h += '</div>';
+  });
+  wrap.innerHTML = h;
+  GOALS.forEach(g => goalChart(g));
+}
+// ---------- Objectifs : formulaire + suppression (O5) ----------
+async function goalModal(id, preset) {
+  const g = id == null ? null : (GOALS.find(x => x.id === id) || null);
+  if (!ACCOUNTS || !ACCOUNTS.length) { try { const d = await api('/api/accounts'); ACCOUNTS = d.accounts || []; } catch (e) {} }
+  const p = preset || {};
+  const kind = g ? g.kind : (p.kind || 'custom');
+  const scope = g ? g.scope : 'all';
+  const gClasses = g ? (g.classes || []) : [];
+  const gAccIds = g ? (g.account_ids || []) : [];
+  const kindOpts = ['custom', 'property', 'emergency', 'fire'].map(k => '<option value="' + k + '"' + (kind === k ? ' selected' : '') + '>' + GOAL_EMOJI[k] + ' ' + esc(t('goalKind' + k.charAt(0).toUpperCase() + k.slice(1))) + '</option>').join('');
+  const scopeOpts = ['all', 'classes', 'accounts'].map(k => '<option value="' + k + '"' + (scope === k ? ' selected' : '') + '>' + esc(t('goalScope' + k.charAt(0).toUpperCase() + k.slice(1))) + '</option>').join('');
+  const classBoxes = ALL_CLASS_KEYS.map(k => '<label style="display:inline-block;margin:2px 10px 2px 0;font-size:12px"><input type="checkbox" class="gClass" value="' + k + '"' + (gClasses.indexOf(k) >= 0 ? ' checked' : '') + '> ' + esc(clsLabel(k)) + '</label>').join('');
+  const accBoxes = (ACCOUNTS || []).map(a => '<label style="display:block;margin:2px 0;font-size:12px"><input type="checkbox" class="gAcc" value="' + a.id + '"' + (gAccIds.indexOf(a.id) >= 0 ? ' checked' : '') + '> ' + esc(a.name) + '</label>').join('');
+  openModal(
+    '<h2>' + esc(g ? t('goalMTtlEdit') : t('goalMTtl')) + '</h2>' +
+    '<div id="goalErr" style="color:#f85149;font-size:12px;margin:4px 0;display:none"></div>' +
+    '<label>' + esc(t('goalMName')) + '</label><input id="gName" value="' + esc(g ? g.name : (p.name || '')) + '" style="width:100%">' +
+    '<div class="grid2"><div><label>' + esc(t('goalMKind')) + '</label><select id="gKind" style="width:100%">' + kindOpts + '</select></div>' +
+    '<div><label>' + esc(t('goalMTarget')) + '</label><input id="gTarget" type="number" min="0" step="1" value="' + (g ? esc(String(g.target_amount)) : (p.target_amount != null ? esc(String(p.target_amount)) : '')) + '" style="width:100%"><div class="muted" style="font-size:11px">' + esc(t('goalTargetHint')) + '</div></div></div>' +
+    '<div class="grid2"><div><label>' + esc(t('goalMDate')) + '</label><input id="gDate" type="date" value="' + (g && g.target_date ? esc(String(g.target_date).slice(0, 10)) : '') + '" style="width:100%"></div>' +
+    '<div><label>' + esc(t('goalMScope')) + '</label><select id="gScope" style="width:100%" onchange="goalScopeUi()">' + scopeOpts + '</select></div></div>' +
+    '<div id="gClassesBox" style="margin:4px 0;max-height:140px;overflow:auto;display:none">' + classBoxes + '</div>' +
+    '<div id="gAccountsBox" style="margin:4px 0;max-height:140px;overflow:auto;display:none">' + accBoxes + '</div>' +
+    '<div class="grid2"><div><label style="font-size:12px"><input type="checkbox" id="gDebts"' + (g && g.include_debts ? ' checked' : '') + '> ' + esc(t('goalMDeduct')) + '</label></div>' +
+    (MEMBER ? '' : '<div><label style="font-size:12px"><input type="checkbox" id="gFamily"' + (g && g.family ? ' checked' : '') + '> ' + esc(t('goalMFamily')) + '</label></div>') + '</div>' +
+    '<div class="grid2"><div><label>' + esc(t('goalMContrib')) + '</label><input id="gContrib" type="number" min="0" step="1" value="' + (g ? esc(String(g.monthly_contribution)) : (p.monthly_contribution != null ? esc(String(p.monthly_contribution)) : '')) + '" style="width:100%"></div>' +
+    '<div><label>' + esc(t('goalMReturn')) + '</label><input id="gReturn" type="number" step="0.1" placeholder="' + esc(String(GOAL_DEF.return_pct != null ? GOAL_DEF.return_pct : '')) + '" value="' + (g && g.return_pct != null ? esc(String(g.return_pct)) : (p.return_pct != null ? esc(String(p.return_pct)) : '')) + '" style="width:100%"></div></div>' +
+    '<label>' + esc(t('goalMNotes')) + '</label><input id="gNotes" value="' + esc(g ? (g.notes || '') : (p.notes || '')) + '" style="width:100%">' +
+    '<div class="modal-actions"><button class="btn ghost" onclick="closeModal()">' + esc(t('cancel')) + '</button><button class="btn primary" onclick="goalSave(' + (id == null ? 'null' : id) + ')">' + esc(t('save')) + '</button></div>'
+  );
+  goalScopeUi();
+}
+function goalScopeUi() {
+  const scope = $('gScope') ? $('gScope').value : 'all';
+  const cb = $('gClassesBox'); const ab = $('gAccountsBox');
+  if (cb) cb.style.display = scope === 'classes' ? 'block' : 'none';
+  if (ab) ab.style.display = scope === 'accounts' ? 'block' : 'none';
+}
+async function goalSave(id) {
+  const errBox = $('goalErr');
+  const showErr = m => { if (errBox) { errBox.textContent = m; errBox.style.display = 'block'; } };
+  const name = $('gName').value.trim();
+  if (!name) { showErr(t('goalErrName')); return; }
+  const scope = $('gScope').value;
+  const classes = scope === 'classes' ? Array.from(document.querySelectorAll('.gClass:checked')).map(x => x.value) : [];
+  const accountIds = scope === 'accounts' ? Array.from(document.querySelectorAll('.gAcc:checked')).map(x => parseInt(x.value, 10)) : [];
+  const ret = $('gReturn').value.trim();
+  const body = {
+    name: name, kind: $('gKind').value, scope: scope,
+    target_amount: parseFloat($('gTarget').value) || 0,
+    target_date: $('gDate').value || null,
+    classes: classes, account_ids: accountIds,
+    include_debts: $('gDebts').checked ? 1 : 0,
+    family: ($('gFamily') && $('gFamily').checked) ? 1 : 0,
+    monthly_contribution: parseFloat($('gContrib').value) || 0,
+    return_pct: ret === '' ? null : parseFloat(ret),
+    notes: $('gNotes').value.trim()
+  };
+  try {
+    if (id == null) await api('/api/goals', {method: 'POST', body: JSON.stringify(body)});
+    else await api('/api/goals/' + id, {method: 'PUT', body: JSON.stringify(body)});
+    closeModal();
+    goalLoad();
+  } catch (e) { showErr(String((e && e.message) || e)); }
+}
+async function goalDel(id) {
+  openModal(
+    '<h2>' + esc(t('goalDelAsk')) + '</h2>' +
+    '<div id="goalErr" style="color:#f85149;font-size:12px;margin:4px 0;display:none"></div>' +
+    '<div class="modal-actions"><button class="btn ghost" onclick="closeModal()">' + esc(t('cancel')) + '</button><button class="btn" onclick="goalDelConfirm(' + id + ')">' + esc(t('goalDelConfirm')) + '</button></div>'
+  );
+}
+async function goalDelConfirm(id) {
+  const errBox = $('goalErr');
+  try {
+    await api('/api/goals/' + id, {method: 'DELETE'});
+    closeModal();
+    goalLoad();
+  } catch (e) { if (errBox) { errBox.textContent = String((e && e.message) || e); errBox.style.display = 'block'; } }
+}
+
+
 /* ---------- revenus ---------- */
 let RULES = [], CAL = [];
 async function loadRev() {
@@ -3562,6 +3746,28 @@ function renderRules() {
 /* ---------- page FIRE — indépendance financière (v2026.09.034) ---------- */
 let FIRE_CHART = null;
 let FIRE_TOUCHED = false;
+let FIRE_LAST = null;
+function fireGoalTrackUi() {
+  const fgb = $('fireGoalBox');
+  if (!fgb) return;
+  if (MEMBER) { fgb.style.display = 'none'; fgb.innerHTML = ''; return; }
+  fgb.style.display = 'block';
+  fgb.innerHTML = '<button class="btn primary" onclick="fireGoalCreate()">' + esc(t('goalFireTrack')) + '</button>';
+}
+function fireGoalCreate() {
+  if (!FIRE_LAST) return;
+  const swrV = parseFloat(($('fSwr') || {}).value) || 0;
+  const fE0v = parseFloat(($('fE0') || {}).value) || 0;
+  const fRetEl = $('fRet');
+  const fRetv = fRetEl ? parseFloat(fRetEl.value) : NaN;
+  goalModal(null, {
+    kind: 'fire',
+    name: t('goalKindFire'),
+    target_amount: swrV > 0 ? Math.round((FIRE_LAST.net_expenses_year0 || 0) / (swrV / 100)) : 0,
+    monthly_contribution: fE0v,
+    return_pct: isNaN(fRetv) ? null : fRetv
+  });
+}
 
 async function renderFire() {
   // préremplissage à la première visite : patrimoine réel, règles réelles,
@@ -3618,6 +3824,8 @@ async function fireSim() {
   }
   const j = await api('/api/fire/simulate?' + q);
   FIRE_TOUCHED = true;
+  FIRE_LAST = j;
+  fireGoalTrackUi();
   const birth = parseInt(($('fBirth') || {}).value, 10) || 0;
   const vd = $('fireVerdict'), vs = $('fireVerdictSub');
   const st = $('fireStats'), ns = $('fireNote');

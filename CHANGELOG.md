@@ -2,6 +2,20 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Wealth goals**: set a target amount and date, choose which accounts
+  count toward it (debts optional) and track progress against it.
+- **Trajectory scenarios**: prudent, central, favourable and observed-pace
+  projections with stated assumptions, plus the required monthly saving to
+  stay on track.
+- **FIRE integration**: a `fire` goal derives its target from monthly
+  expenses and the configured safe withdrawal rate.
+- New **`GET/POST/PUT/DELETE /api/goals`** endpoints; goals are included in
+  export/import and vaults.
+
 ## [2026.12.009] — 2026-12-14
 
 ### Added

@@ -44,6 +44,11 @@ class, multi-year history) is hosted for review:
   dates, plus a "to verify" list (missing exchange rates, stale prices,
   suspicious jumps, missing acquisition cost), exposed via
   `GET /api/reliability`
+- **Wealth goals**: target amount and date, accounts counted (debts
+  optional), progress tracking, prudent/central/favourable/observed-pace
+  scenarios with stated assumptions, required monthly saving and FIRE
+  integration, exposed via `GET/POST/PUT/DELETE /api/goals` and included
+  in export/import
 - **Passive income tracking**: recurring rules (monthly/quarterly/yearly/
   custom), 12-month expected-income calendar, actual income chart
 - **Index comparison**: S&P 500, Nasdaq, MSCI World, STOXX 600, CAC 40,
