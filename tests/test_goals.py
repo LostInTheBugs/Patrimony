@@ -119,6 +119,8 @@ def test_02_on_track_24_mois(admin_c):
     gid = _make_goal(c, "Retraite U2", kind="custom", target_amount=20000,
                      target_date=td, monthly_contribution=500, return_pct=0)
     g = _goal_by_id(_member_goals(c), gid)
+    assert g["target_amount"] == 20000
+    assert g["return_pct"] == 0
     assert g["status"] == "on_track"
     assert abs(g["required_month"] - 416.67) < 0.01
     base = next(s for s in g["scenarios"] if s["key"] == "base")
