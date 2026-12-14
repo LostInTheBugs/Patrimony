@@ -303,6 +303,7 @@
       <a href="#" id="navDash" onclick="switchPage('dash')"><span class="e">📊</span> <span data-i18n="navDash">Tableau de bord</span></a>
       <a href="#" id="navEv" class="m-hide" onclick="switchPage('ev')"><span class="e">📈</span> <span data-i18n="navEv">Évolution</span></a>
       <a href="#" id="navRel" class="m-hide" onclick="switchPage('rel')"><span class="e">🩺</span> <span data-i18n="navRel">Fiabilité</span></a>
+      <a href="#" id="navGoal" class="m-hide" onclick="switchPage('goal')"><span class="e">🎯</span> <span data-i18n="goalTitle">Objectifs</span></a>
       <a href="#" id="navActifs" onclick="navActifsTap()"><span class="e">💼</span> <span data-i18n="navActifs">Actifs</span></a>
       <a href="#" id="navAct" class="nav-sub m-hide" onclick="switchPage('act')"><span class="e">📈</span> <span data-i18n="navAct">Actions</span></a>
       <a href="#" id="navAv" class="nav-sub m-hide" onclick="switchPage('av')"><span class="e">🛡️</span> <span data-i18n="navAv">Assurance vie</span></a>
@@ -335,6 +336,7 @@
         <div class="sheet-handle"></div>
         <button onclick="goPage('ev')"><span class="e">📈</span> <span data-i18n="navEv">Évolution</span></button>
         <button onclick="goPage('rel')"><span class="e">🩺</span> <span data-i18n="navRel">Fiabilité</span></button>
+        <button onclick="goPage('goal')"><span class="e">🎯</span> <span data-i18n="goalTitle">Objectifs</span></button>
         <button onclick="goPage('fire')"><span class="e">🔮</span> <span data-i18n="navSim">Simulateurs</span></button>
         <button onclick="goPage('params')"><span class="e">⚙️</span> <span data-i18n="navParams">Paramètres</span></button>
         <div style="height:1px;background:#1c242f;margin:6px 8px"></div>
@@ -469,6 +471,14 @@
         <div id="relWrap"><div class="muted">Chargement…</div></div>
         <div class="muted" style="font-size:12px;margin-top:8px" data-i18n="relHelp">Seuils de fraîcheur : 45 j (comptes, épargne, bourse, crowdfunding), 30 j (crypto), 120 j (métaux), 200 j (divers), 400 j (immobilier) ; 7 j si mise à jour automatique, taux de change 10 j, prix 7 j.</div>
       </div>
+    </section>
+
+    <!-- ---------- OBJECTIFS ---------- -->
+    <section id="pageGoal" class="hidden">
+      <div class="page-title"><h1>🎯 <span data-i18n="goalTitle">Objectifs</span></h1>
+        <button class="btn primary" id="goalAddBtn" onclick="goalModal(null)">＋ <span data-i18n="goalAdd">Nouvel objectif</span></button>
+      </div>
+      <div id="goalWrap"><div class="muted">Chargement…</div></div>
     </section>
 
     <!-- ---------- ACTIFS ---------- -->
@@ -2001,12 +2011,12 @@ function switchPage(p) {
   if (MEMBER && (p === 'fire' || p === 'params')) p = 'dash';  // hors périmètre vue membre
   CUR_PAGE = p;
   closeSheets();
-  ['dash','ev','rel','actifs','act','av','loan','est','cw','crowd','ops','rev','fire','params'].forEach(x => $('page'+x[0].toUpperCase()+x.slice(1)).classList.toggle('hidden', x!==p));
+  ['dash','ev','rel','goal','actifs','act','av','loan','est','cw','crowd','ops','rev','fire','params'].forEach(x => $('page'+x[0].toUpperCase()+x.slice(1)).classList.toggle('hidden', x!==p));
   // highlight : les pages dédiées d'actifs éclairent Actifs ; sur mobile,
-  // Évolution/Fiabilité/Simulateurs/Paramètres vivent sous « ⋯ Plus »
+  // Évolution/Fiabilité/Objectifs/Simulateurs/Paramètres vivent sous « ⋯ Plus »
   const parent = ({act:'actifs', av:'actifs', loan:'actifs', est:'actifs', cw:'actifs', crowd:'actifs', fire:'sim'})[p] || p;
   const cap = parent[0].toUpperCase() + parent.slice(1);
-  const morePages = {ev:1, rel:1, sim:1, params:1};
+  const morePages = {ev:1, rel:1, goal:1, sim:1, params:1};
   const isMobile = window.matchMedia('(max-width:900px)').matches;
   document.querySelectorAll('nav a').forEach(a => {
     let on = a.id === 'nav' + cap;
@@ -2017,6 +2027,7 @@ function switchPage(p) {
   if (p==='dash') { loadSummary(); loadHistory(); loadBench(); }
   if (p==='ev') { loadEv(); }
   if (p==='rel') { loadRel(); }
+  if (p==='goal') { goalLoad(); }
   if (p==='actifs') { loadAccounts(); }
   if (p==='act') { actLoad(); }
   if (p==='av') { avLoad(); }
@@ -3454,6 +3465,101 @@ function renderRel() {
   h += '</table>';
   $('relWrap').innerHTML = h;
 }
+
+
+/* ---------- objectifs ---------- */
+let GOALS = [], GOAL_DEF = {}, GOAL_CHARTS = {};
+const GOAL_EMOJI = {property:'🏠', emergency:'🛟', fire:'🔥', custom:'🎯'};
+const GOAL_DOT = {reached:'✅', on_track:'🟢', behind:'🟠', no_date:'⚪', no_target:'⚪'};
+const GOAL_ST_KEY={reached:'goalStReached', on_track:'goalStOnTrack', behind:'goalStBehind', no_date:'goalStNoDate', no_target:'goalStNoTarget'};
+async function goalLoad() {
+  const wrap = $('goalWrap');
+  try { const d = await api('/api/goals'); GOALS = d.goals || []; GOAL_DEF = d.defaults || {}; }
+  catch(e) { wrap.innerHTML = '<div class="muted">'+esc(e.message || e)+'</div>'; return; }
+  goalRender();
+}
+function goalScenName(k) {
+  return k === 'low' ? t('goalScenLow') : k === 'high' ? t('goalScenHigh')
+    : k === 'observed' ? t('goalScenObserved') : t('goalScenBase');
+}
+function goalChart(g) {
+  const cv = $('chGoal' + g.id);
+  if (!cv || !window.Chart || !g.series || !(g.series.labels || []).length) return;
+  const ds = [];
+  const mk = (key, color) => { if ((g.series[key] || []).length) ds.push({label: esc(goalScenName(key)), data: g.series[key], borderColor: color, tension: .25, pointRadius: 0, borderWidth: 2, fill: false}); };
+  mk('low', '#d29922'); mk('base', '#58a6ff'); mk('high', '#3fb950'); mk('observed', '#bc8cff');
+  if (g.target != null) ds.push({label: esc(t('goalTarget')), data: g.series.labels.map(() => g.target), borderColor: '#8b949e', borderDash: [5, 4], pointRadius: 0, borderWidth: 1.5, fill: false});
+  GOAL_CHARTS[g.id] = new Chart(cv, {
+    type: 'line',
+    data: {labels: g.series.labels, datasets: ds},
+    options: {interaction: {mode: 'index', intersect: false},
+      plugins: {legend: {labels: {color: '#8b949e', font: {size: 10}}, boxWidth: 14},
+        tooltip: {callbacks: {label: c => ' ' + c.dataset.label + ': ' + (DISCRET ? '•••' : fmt(c.parsed.y))}}},
+      scales: {x: {grid: {color: '#1c242f'}, ticks: {color: '#8b949e', font: {size: 9}, autoSkip: true, maxTicksLimit: 12}},
+               y: {grid: {color: '#1c242f'}, ticks: {color: '#8b949e', font: {size: 9}, callback: v => DISCRET ? '' : fmt(v)}}}}
+  });
+}
+function goalRender() {
+  const wrap = $('goalWrap');
+  Object.keys(GOAL_CHARTS).forEach(k => GOAL_CHARTS[k].destroy()); GOAL_CHARTS = {};
+  const addBtn = $('goalAddBtn'); if (addBtn) addBtn.classList.toggle('hidden', !!MEMBER);
+  if (!GOALS.length) {
+    wrap.innerHTML = '<div class="muted" style="padding:10px 2px">' + esc(t('goalEmpty')) +
+      (MEMBER ? '' : ' <button class="btn" onclick="goalModal(null)">➕ ' + esc(t('goalAdd')) + '</button>') + '</div>';
+    return;
+  }
+  let h = '';
+  GOALS.forEach(g => {
+    const pct = g.progress_pct;
+    const barW = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+    const barCol = g.status === 'reached' ? '#3fb950' : g.status === 'on_track' ? '#58a6ff'
+      : g.status === 'behind' ? '#d29922' : '#8b949e';
+    let tnote = '';
+    if (g.target_source === 'expenses_6m') tnote = ' · <span class="muted">' + esc(t('goalTargetExpenses')) + '</span>';
+    else if (g.target_source === 'fire_rules') tnote = ' · <span class="muted">' + esc(t('goalTargetFire')) + '</span>';
+    const ml = (g.months_left == null) ? '' : ' · ' + esc(tF('goalMonthsLeft', {n: g.months_left}));
+    const btns = MEMBER ? '' :
+      '<button class="btn ghost" style="padding:2px 8px" onclick="goalModal(' + g.id + ')">✏</button>' +
+      '<button class="btn ghost" style="padding:2px 8px" onclick="goalDel(' + g.id + ')">🗑</button>';
+    h += '<div class="panel" style="margin-bottom:14px">';
+    h += '<h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' + (GOAL_EMOJI[g.kind] || '🎯') + ' <b>' + esc(g.name) + '</b>' +
+      ' <span class="muted" style="font-weight:400">' + (GOAL_DOT[g.status] || '⚪') + ' ' + esc(t(GOAL_ST_KEY[g.status] || 'goalStNoDate')) + '</span>' +
+      '<span style="margin-left:auto;display:flex;gap:6px">' + btns + '</span></h3>';
+    h += '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:4px"><b style="font-size:17px">' + mon(g.current) + '</b>' +
+      '<span class="muted">/ ' + (g.target == null ? '—' : mon(g.target)) + tnote + '</span>' +
+      '<span class="muted" style="margin-left:auto">' + (pct == null ? '—' : pct.toLocaleString(locale()) + ' %') + '</span></div>';
+    h += '<div style="background:#1c242f;border-radius:6px;height:8px;margin:6px 0 2px"><div style="width:' + barW + '%;height:8px;border-radius:6px;background:' + barCol + '"></div></div>';
+    h += '<div class="muted" style="font-size:12px">' + esc(t('goalDate')) + ' : ' + (g.target_date ? esc(g.target_date) : '—') + ml +
+      (g.required_month == null ? '' : ' · ' + esc(t('goalRequired')) + ' : ' + mon(g.required_month)) + '</div>';
+    const sc = (g.scenarios || []).filter(s => s && s.key);
+    if (sc.length) {
+      h += '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:8px">';
+      h += '<tr style="color:#8b949e;font-size:11px"><th align="left" style="padding:4px 6px"> </th><th align="right" style="padding:4px 6px">' + esc(t('goalScenReturn')) + '</th><th align="right" style="padding:4px 6px">' + esc(t('goalScenReach')) + '</th><th align="right" style="padding:4px 6px">' + esc(t('goalScenValue')) + '</th></tr>';
+      sc.forEach(s => {
+        h += '<tr><td style="padding:4px 6px">' + esc(goalScenName(s.key)) + '</td>' +
+          '<td align="right" style="padding:4px 6px">' + (s.return_pct == null ? '—' : esc(String(s.return_pct).replace('.', ',') + ' %')) + '</td>' +
+          '<td align="right" style="padding:4px 6px">' + esc(s.reach_date || '—') + '</td>' +
+          '<td align="right" style="padding:4px 6px">' + (s.value_at_target == null ? '—' : mon(s.value_at_target)) + '</td></tr>';
+      });
+      h += '</table>';
+    }
+    h += '<div class="chartbox" style="height:220px;margin-top:10px"><canvas id="chGoal' + g.id + '"></canvas></div>';
+    const a = g.assumptions || {};
+    if (a.return_pct != null) {
+      h += '<div class="muted" style="font-size:11.5px;margin-top:8px">' +
+        esc(tF('goalAssume', {r: String(a.return_pct).replace('.', ','), i: String(a.inflation_pct == null ? 0 : a.inflation_pct).replace('.', ',')})) +
+        (g.monthly_contribution > 0 ? ' · ' + esc(t('goalAssumeContrib')) + ' ' + mon(g.monthly_contribution) : '') +
+        (a.target_today != null ? ' · ' + esc(t('goalAssumeToday')) + ' ≈ ' + mon(a.target_today) : '') + '</div>';
+    }
+    h += '<div class="muted" style="font-size:11px;margin-top:6px">⚠️ ' + esc(t('goalDisclaimer')) + '</div>';
+    h += '</div>';
+  });
+  wrap.innerHTML = h;
+  GOALS.forEach(g => goalChart(g));
+}
+// stubs provisoires — mission O5 : formulaire goalModal(id, preset) + suppression goalDel(id)
+async function goalModal(id, preset) {}
+async function goalDel(id) {}
 
 
 /* ---------- revenus ---------- */
