@@ -62,7 +62,7 @@ def _goal_err(conn: sqlite3.Connection, body: GoalIn, u: sqlite3.Row) -> str | N
     if body.scope == "accounts":
         if not body.account_ids:
             return "La portée par comptes exige au moins un compte."
-        allowed = _visible_owners(conn, u)
+        allowed = _visible_owners(conn, u, True, None)
         wc = ",".join("?" * len(body.account_ids))
         rows = conn.execute(
             f"SELECT id, owner FROM accounts WHERE id IN ({wc})",
@@ -80,17 +80,19 @@ def _goal_err(conn: sqlite3.Connection, body: GoalIn, u: sqlite3.Row) -> str | N
         return "Le rendement annuel attendu doit être compris entre −5 % et 25 %."
     if len(body.notes or "") > 500:
         return "Les notes ne doivent pas dépasser 500 caractères."
-    if body.family and u["role"] != "admin":
-        return "Objectif familial réservé au compte administrateur."
     return None
 
 
-def _goals_values(body: GoalIn) -> tuple:
-    """Valeurs SQL communes INSERT/UPDATE (classes et ids en « a,b »)."""
+def _goals_values(body: GoalIn, u: sqlite3.Row) -> tuple:
+    """Valeurs SQL communes INSERT/UPDATE (classes et ids en « a,b »).
+
+    family n'est conservé (1) que pour un admin ; sinon enregistré à 0.
+    """
     return (body.name.strip(), body.kind, float(body.target_amount),
             body.target_date, body.scope, ",".join(body.classes),
             ",".join(str(a) for a in body.account_ids),
-            int(body.include_debts), int(body.family),
+            int(body.include_debts),
+            int(body.family) if u["role"] == "admin" else 0,
             float(body.monthly_contribution), body.return_pct,
             (body.notes or "").strip())
 
@@ -113,21 +115,22 @@ async def list_goals(request: Request, member: str | None = None,
         q = f"SELECT * FROM goals WHERE owner IN ({wc})"
         if not include_inactive:
             q += " AND active=1"
-        q += " ORDER BY id DESC"
+        q += " ORDER BY target_date IS NULL, target_date, id"
         goals = [dict(r) for r in conn.execute(q, tuple(listed)).fetchall()]
-        settings = _get_settings(conn, u["username"])
+        owner = listed[0]
+        settings = _get_settings(conn, owner)
         defaults = {
             "return_pct": settings.get("fire_return", 5.0),
             "inflation_pct": settings.get("fire_inflation", 2.0),
             "swr_pct": settings.get("fire_swr", 4.0),
-            "expenses_month": monthly_expenses(conn, listed),
+            "expenses_month": monthly_expenses(conn, [owner]),
         }
         out = []
         for g in goals:
-            # Périmètre des comptes de CHAQUE objectif : family=1 → toute la
-            # famille (admin), sinon le propriétaire de l'objectif.
-            g_owners = (_visible_owners(conn, u, family=True)
-                        if g["family"] else [g["owner"]])
+            # Périmètre des comptes de CHAQUE objectif : family=1 et vue
+            # non-membre → toute la famille (admin), sinon le propriétaire.
+            g_owners = (_visible_owners(conn, u, True, None)
+                        if g["family"] and not member else [g["owner"]])
             out.append(goal_progress(conn, g, g_owners, settings))
         return {"goals": out, "defaults": defaults}
     finally:
@@ -148,7 +151,7 @@ async def create_goal(body: GoalIn, request: Request):
             " scope, classes, account_ids, include_debts, family,"
             " monthly_contribution, return_pct, notes)"
             " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (u["username"],) + _goals_values(body),
+            (u["username"],) + _goals_values(body, u),
         )
         gid = cur.lastrowid
         conn.commit()
@@ -182,7 +185,7 @@ async def update_goal(gid: int, body: GoalIn, request: Request):
             " scope=?, classes=?, account_ids=?, include_debts=?, family=?,"
             " monthly_contribution=?, return_pct=?, notes=?,"
             " updated_at=datetime('now') WHERE id=? AND owner=?",
-            _goals_values(body) + (gid, u["username"]),
+            _goals_values(body, u) + (gid, u["username"]),
         )
         conn.commit()
     finally:

@@ -224,6 +224,26 @@ def test_07_validations(admin_c):
     assert r.status_code == 401, r.text
 
 
+def test_07b_family_non_admin_et_tri(admin_c):
+    """Cas 7b : family=1 d'un non-admin → 200 et family False ; tri date."""
+    c = _new_member(admin_c, "obj-u7c")
+    # family=1 par un membre non admin → 200, mais family stocké à 0 (False)
+    r = c.post("/api/goals", json={"name": "Famille U7c", "target_amount": 5000,
+                                   "family": 1})
+    assert r.status_code == 200, r.text
+    gid_fam = r.json()["id"]
+    assert _goal_by_id(_member_goals(c), gid_fam)["family"] is False
+    # tri : un objectif sans date créé en premier, puis un objectif daté →
+    # l'objectif daté sort en premier (target_date NULL en dernier)
+    gid_sans = _make_goal(c, "Sans date U7c", kind="custom", target_amount=1000)
+    td = _shift_months(date.today(), 6).isoformat()
+    gid_date = _make_goal(c, "Daté U7c", kind="custom", target_amount=2000,
+                          target_date=td)
+    ids = [g["id"] for g in _member_goals(c)]
+    assert ids.index(gid_date) < ids.index(gid_sans)
+    assert ids.index(gid_date) == 0
+
+
 def test_08_historique_pace(admin_c):
     """Cas 8 : valos à -6 mois (8 000) et hier (10 000) → pace ≈ 333.33."""
     c = _new_member(admin_c, "obj-u8")
