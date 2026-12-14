@@ -53,6 +53,7 @@ from src.routes.vault import router as vault_router
 from src.routes.auth import router as auth_router
 from src.routes.crowdfund import router as crowdfund_router
 from src.routes.update import router as update_router
+from src.routes.extension import router as extension_router
 from src.services import updates
 from src.static import NoCacheStatic
 from src import config
@@ -230,6 +231,7 @@ app.include_router(vault_router)
 app.include_router(auth_router)
 app.include_router(crowdfund_router)
 app.include_router(update_router)
+app.include_router(extension_router)
 
 app.mount("/", NoCacheStatic(directory=PUBLIC_DIR, html=True), name="public")
 
