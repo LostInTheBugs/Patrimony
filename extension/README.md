@@ -12,12 +12,19 @@ lit que ce que vous sélectionnez.
 2. **Charger l'extension non empaquetée** → sélectionner ce dossier
    (`extension/`)
 3. Cliquer sur l'icône 🐴 → ⚙️ → renseigner :
-   - **URL de l'instance** : `http://192.0.2.10:8020` (LAN) ou votre
+   - **URL de l'instance** : `https://192.0.2.10:8443` (LAN derrière Caddy), `http://192.0.2.10:8020`, ou votre
      domaine HTTPS
    - **Jeton API** : dans Patrimony → Paramètres → **Accès API
      (extension)** → « Nouveau jeton » → copier (affiché une seule fois)
-   - « Tester la connexion » puis « Enregistrer » (l'extension demande
-     l'autorisation d'accès à cette URL)
+   - « Tester la connexion » puis « Enregistrer » : les deux boutons
+     demandent à Chrome l'autorisation d'accès à cette URL — **acceptez**.
+     L'autorisation vaut pour une origine exacte (schéma + hôte + port) :
+     après un changement d'URL (ex. `http://…:8020` → `https://…:8443`),
+     il faut l'accorder à nouveau. Sans elle, l'instance est injoignable
+     depuis l'extension (« Failed to fetch »).
+   - En HTTPS avec une autorité privée (Caddy `tls internal`), le
+     certificat racine doit être reconnu par le navigateur : l'URL doit
+     s'ouvrir sans alerte dans un onglet normal.
 
 ## Usage
 

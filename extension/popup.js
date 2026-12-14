@@ -64,8 +64,12 @@ async function main() {
     if (!accs.length) throw new Error('aucun actif manuel disponible');
     $('pAcc').innerHTML = accs.map(a => '<option value="' + a.id + '">' + esc(a.name) + ' (' + (a.currency || 'EUR') + ')</option>').join('');
   } catch (e) {
+    let msg = e.message;
+    const has = await chrome.permissions.contains({ origins: [new URL(base).origin + '/*'] }).catch(() => false);
+    if (!has) msg = 'autorisation d\'accès à ' + new URL(base).origin + ' non accordée — ouvrez ⚙️ et cliquez « Enregistrer »';
+    else if (msg === 'HTTP 401') msg = 'jeton refusé (HTTP 401) — invalide, expiré ou révoqué';
     $('pStatus').className = 'err';
-    $('pStatus').textContent = '❌ Connexion impossible : ' + e.message;
+    $('pStatus').textContent = '❌ Connexion impossible : ' + msg;
     return;
   }
   const today = new Date().toISOString().slice(0, 10);
