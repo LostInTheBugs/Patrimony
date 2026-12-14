@@ -4433,7 +4433,11 @@ function renderUpd() {
     h += '<div style="color:var(--red)">'+esc(UPD.check.error)+'</div>';
   }
   if (UPD.available && UPD.latest) {
-    h += '<div>'+tF('updAvail', {v: esc(UPD.latest.version)})+' <button class="btn small primary" onclick="openUpdModal()">'+t('updSee')+'</button></div>';
+    h += '<div>'+tF('updAvail', {v: esc(UPD.latest.version)})+' <button class="btn small primary" onclick="openUpdModal()">'+t('updSee')+'</button>';
+    if (UPD.mode === 'server' && !UPD.request) {
+      h += ' <button class="btn small primary" onclick="updApply()">'+tF('updApplyBtn', {v: esc(UPD.latest.version)})+'</button>';
+    }
+    h += '</div>';
   } else {
     h += '<div>'+t('updUpToDate')+'</div>';
   }

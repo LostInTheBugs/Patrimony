@@ -14,6 +14,8 @@ All notable changes to Patrimony are documented in this file.
   (already up to date, request already pending) now refreshes the card.
 - A warning appears when the applicator has not picked up a request after
   3 minutes (timer stopped or service failing), with its last run time.
+- An « Update to X » button is now shown directly in the Settings → Updates
+  card (it was only inside the « What's new » window).
 
 ### Added
 
