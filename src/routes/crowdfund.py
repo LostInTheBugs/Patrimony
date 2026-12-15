@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from src import crowdfund
@@ -343,6 +344,9 @@ async def cf_curve(request: Request, family: int = 0, member: str = ""):
             " WHERE owner IN (" + ow + ") AND account_id IS NOT NULL",
             owners).fetchall()
         pf2acc = {r["platform"]: r["account_id"] for r in pfs}
+        pid_pf = {r["id"]: r["platform"] for r in conn.execute(
+            "SELECT id, platform FROM cf_projects WHERE owner IN (" + ow + ")",
+            owners).fetchall()}
         if not pf2acc:
             return {"labels": [], "series": []}
         names = {}
@@ -352,51 +356,52 @@ async def cf_curve(request: Request, family: int = 0, member: str = ""):
                 list(set(pf2acc.values()))).fetchall():
             names[r["id"]] = r["name"]
         ops = conn.execute(
-            "SELECT platform, op_date, amount, type FROM cf_operations"
+            "SELECT platform, op_date, amount, type, project_id FROM cf_operations"
             " WHERE owner IN (" + ow + ") AND project_id IS NOT NULL"
             " AND status IN ('Validée','Réussi') ORDER BY op_date, id",
             owners).fetchall()
-        run: dict[int, float] = {}
+        # encours suivi PAR PROJET (plancher 0 par projet) : la plus-value d'une
+        # revente ne doit pas « manger » le capital des autres projets
+        proj: dict[int, float] = {}
         per: dict[int, dict] = {}
         for o in ops:
             aid = pf2acc.get(o["platform"])
             if aid is None:
                 continue
-            amt = o["amount"] or 0.0
-            delta = 0.0
-            if amt < 0:
-                delta = -amt
-            elif amt > 0:
-                typ = (o["type"] or "").lower()
-                if not any(k in typ for k in ("revenu", "intérêt", "interet",
-                                              "interest", "dividende")):
-                    delta = -amt
-            if delta:
-                run[aid] = max(0.0, run.get(aid, 0.0) + delta)
-                per.setdefault(aid, {})[o["op_date"][:7]] = round(run[aid], 2)
-        # un mois sans mouvement de capital garde l'encours du mois précédent
-        for aid, m in per.items():
-            keys = sorted(m)
-            if len(keys) < 2:
+            delta = crowdfund.encours_delta(o["platform"], o["type"],
+                                            o["amount"] or 0.0)
+            if not delta:
                 continue
-            cur = m[keys[0]]
-            y, mo = int(keys[0][:4]), int(keys[0][5:7])
-            y1, mo1 = int(keys[-1][:4]), int(keys[-1][5:7])
-            while (y, mo) <= (y1, mo1):
-                ym = f"{y:04d}-{mo:02d}"
+            pid = o["project_id"]
+            proj[pid] = max(0.0, proj.get(pid, 0.0) + delta)
+            per.setdefault(aid, {})[o["op_date"][:7]] = None
+            # total de la plateforme = somme de ses projets à cette date
+            per[aid][o["op_date"][:7]] = round(sum(
+                v for k, v in proj.items() if pid_pf.get(k) == o["platform"]), 2)
+        # grille commune jusqu'au mois courant : un mois sans mouvement de
+        # capital garde l'encours du mois précédent (avant 2026.12.020, une
+        # plateforme sans opération récente retombait à 0 sur les derniers mois)
+        if not per:
+            return {"labels": [], "series": []}
+        first = min(min(m) for m in per.values())
+        last = max(max(max(m) for m in per.values()),
+                   date.today().strftime("%Y-%m"))
+        labels = []
+        y, mo = int(first[:4]), int(first[5:7])
+        while f"{y:04d}-{mo:02d}" <= last:
+            labels.append(f"{y:04d}-{mo:02d}")
+            mo += 1
+            if mo > 12:
+                mo = 1
+                y += 1
+        series = []
+        for aid, m in per.items():
+            vals, cur = [], 0.0
+            for ym in labels:
                 cur = m.get(ym, cur)
-                if ym not in m:
-                    m[ym] = cur
-                mo += 1
-                if mo > 12:
-                    mo = 1
-                    y += 1
-        labels = sorted({ym for m in per.values() for ym in m})
-        series = [
-            {"key": str(aid), "name": names.get(aid, str(aid)),
-             "values": [per.get(aid, {}).get(ym, 0.0) for ym in labels]}
-            for aid in per
-        ]
+                vals.append(cur)
+            series.append({"key": str(aid), "name": names.get(aid, str(aid)),
+                           "values": vals})
         return {"labels": labels, "series": series}
     finally:
         conn.close()

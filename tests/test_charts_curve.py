@@ -261,9 +261,62 @@ def test_cf_curve_encours_reconstructed():
     r = c.get("/api/cf/curve")
     assert r.status_code == 200
     d = r.json()
-    assert d["labels"] == ["2024-01", "2024-02", "2024-03", "2024-04"]
+    assert d["labels"][:4] == ["2024-01", "2024-02", "2024-03", "2024-04"]
+    # la grille va jusqu'au mois courant (encours conservé, pas de chute à 0)
+    assert d["labels"][-1] == date.today().strftime("%Y-%m")
     assert len(d["series"]) == 1
     s = d["series"][0]
     assert s["key"] == str(aid)
     # souscriptions + ; revenus sans effet ; remboursement capital − ; plancher
-    assert s["values"] == [500.0, 800.0, 800.0, 600.0]
+    assert s["values"][:4] == [500.0, 800.0, 800.0, 600.0]
+    assert s["values"][-1] == 600.0
+
+
+def test_cf_curve_bricks_positive_buys_2026_12():
+    """Achats Bricks exportés en montant positif + revente avec plus-value :
+    l'encours ne doit pas tomber à 0 (bug 2026.12.019 : Bricks à 0,00 €)."""
+    c = TestClient(app.app)
+    _login(c)
+    tag = _mk_member(c, "cv_cf2")
+    conn = _raw_conn()
+    try:
+        aid = conn.execute(
+            "INSERT INTO accounts (owner, name, asset_class, currency)"
+            " VALUES (?, 'Bricks', 'crowdfunding', 'EUR')", (tag,)).lastrowid
+        conn.execute(
+            "INSERT INTO cf_platforms (owner, platform, account_id, balance,"
+            " deposited, invested_value, updated_at)"
+            " VALUES (?, 'bricks', ?, 0, 1000, 0, '2026-09-09T00:00:00+00:00')",
+            (tag, aid))
+        pids = []
+        for nm in ("P1", "P2"):
+            pids.append(conn.execute(
+                "INSERT INTO cf_projects (owner, platform, name, city, invested, rate,"
+                " duration_months, start_date, status, repaid_capital, interest_received,"
+                " interest_net, interest_remaining, interest_remaining_net, real_rate,"
+                " valuation, created_at, updated_at) VALUES (?, 'bricks', ?,"
+                " '', 500, 9.0, 24, '2024-01-10', 'en_cours', 0, 0, 0, 0, 0, 0, 0,"
+                " '2024-01-10T00:00:00+00:00', '2024-01-10T00:00:00+00:00')",
+                (tag, nm)).lastrowid)
+        ops = [
+            ("b1", "2024-01-10", "Achat de bricks", 500.0, pids[0]),
+            ("b2", "2024-01-12", "Achat de bricks", 500.0, pids[1]),
+            ("b3", "2024-02-01", "Revenus reversés", 4.0, pids[0]),
+            ("b4", "2024-03-01", "Revente des bricks", 560.0, pids[0]),
+        ]
+        for src, d0, typ, amt, pid in ops:
+            conn.execute(
+                "INSERT INTO cf_operations (owner, platform, source_id, op_date,"
+                " type, status, project_id, amount, details, contract_type, extra,"
+                " created_at) VALUES (?, 'bricks', ?, ?, ?, 'Validée', ?, ?, ?, '', '',"
+                " '2024-01-10T00:00:00+00:00')",
+                (tag, src, d0, typ, pid, amt, typ))
+        conn.commit()
+    finally:
+        conn.close()
+    d = c.get("/api/cf/curve").json()
+    s = d["series"][0]
+    # achats positifs comptés comme mises ; la revente (avec plus-value) ne
+    # solde que P1, P2 reste dû jusqu'au mois courant
+    assert s["values"][:3] == [1000.0, 1000.0, 500.0]
+    assert s["values"][-1] == 500.0

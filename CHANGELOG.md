@@ -2,6 +2,19 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Crowdfunding → "Évolution de l'encours" showed Bricks.co at 0,00 €.**
+  The curve classified operations by the sign of the amount: purchases
+  exported with a positive amount counted as repayments and pulled the
+  outstanding capital down to 0. Operations are now classified by type
+  (purchase/subscription, income, repayment or resale), the outstanding
+  capital is tracked per project (a resale gain no longer eats the capital of
+  other projects), and every platform is carried forward to the current month
+  instead of dropping to 0 after its last operation.
+
 ## [2026.12.019] — 2026-12-15
 
 ### Fixed
