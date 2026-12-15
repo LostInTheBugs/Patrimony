@@ -130,8 +130,9 @@ class, multi-year history) is hosted for review:
 | `DATA_DIR` | `./data` | SQLite data directory |
 | `VAULT_IDLE_MIN` | `30` | Auto-lock open vaults after N idle minutes (`0` = never) |
 | `DISCLAIMER` | — | Override the login-screen notice with your own text |
-| `PAT_CRYPTO_AUTO` | `1` | `1` = daily crypto wallet refresh (boot catch-up if > 24 h, then 06:00 Europe/Paris); `0` disables |
-| `PAT_CRYPTO_MAX_AGE_H` | `24` | Skip the automatic wallet refresh when the data is fresher than this |
+| `PAT_AUTO` | `1` | `0` disables every automatic refresh (crypto wallets and prices). Frequency and on/off per source are set by each user in Settings → Automation |
+| `PAT_CRYPTO_AUTO` | `1` | `0` disables the automatic crypto wallet refresh on this server |
+| `PAT_QUOTES_AUTO` | `1` | `0` disables the automatic price refresh (stocks, listed assets) on this server |
 | `LOGIN_MAX_FAILS` | `5` | Login attempts allowed per (IP, account) per window |
 | `LOGIN_MAX_FAILS_USER` | `10` | Login attempts allowed per account per window |
 | `LOGIN_WINDOW_SEC` | `900` | Anti-bruteforce sliding window (seconds) |

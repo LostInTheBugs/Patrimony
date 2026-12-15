@@ -1851,60 +1851,7 @@ def seed_demo(conn, owner: str) -> dict:
     return {"seeded": True, "wallet_id": wid, "transfers": tx}
 
 
-# ═══════════════════════════════════════════════════════════════════
-# Rafraîchissement automatique (boot + quotidien 06:00 Europe/Paris)
-# ═══════════════════════════════════════════════════════════════════
-
-def _due_owners(db_path: str, max_age_h: float = 24.0) -> list[str]:
-    """Owners ayant au moins un wallet NON démo et jamais rafraîchi ou dont
-    le dernier rafraîchissement est plus vieux que max_age_h."""
-    try:
-        conn = sqlite3.connect(db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            cutoff = (datetime.datetime.now(datetime.timezone.utc)
-                      - timedelta(hours=max_age_h)).isoformat()
-            rows = conn.execute(
-                "SELECT DISTINCT owner FROM cw_wallets WHERE demo=0"
-                " AND (last_refresh IS NULL OR last_refresh < ?)", (cutoff,)
-            ).fetchall()
-            return [r["owner"] for r in rows]
-        finally:
-            conn.close()
-    except Exception:
-        return []
-
-
-def _sleep_until(hour: int, tz_name: str = "Europe/Paris") -> None:
-    from zoneinfo import ZoneInfo
-    tz = ZoneInfo(tz_name)
-    now = datetime.datetime.now(tz)
-    nxt = now.replace(hour=hour, minute=0, second=0, microsecond=0)
-    if nxt <= now:
-        nxt += timedelta(days=1)
-    time.sleep((nxt - now).total_seconds())
-
-
-def auto_loop(db_path: str, max_age_h: float = 24.0) -> None:
-    """Daemon de rafraîchissement : rattrapage immédiat si un owner est en
-    retard (> 24 h depuis le dernier refresh), puis boucle quotidienne à
-    06:00 Europe/Paris. Thread daemon — ne bloque jamais l'event loop."""
-    while True:
-        try:
-            for owner in _due_owners(db_path, max_age_h):
-                log.info("cw auto: refresh rattrapage owner=%s", owner)
-                refresh_owner(db_path, owner)
-        except Exception:
-            log.exception("cw auto: passe de rattrapage en échec")
-        try:
-            _sleep_until(6)
-        except Exception:
-            time.sleep(3600)
-        try:
-            for owner in _due_owners(db_path, max_age_h):
-                refresh_owner(db_path, owner)
-        except Exception:
-            log.exception("cw auto: passe quotidienne en échec")
+# Rafraîchissement automatique : voir src/automation.py (2026.12.017).
 
 
 # ═══════════════════════════════════════════════════════════════════

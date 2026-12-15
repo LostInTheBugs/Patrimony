@@ -1,3 +1,4 @@
+import contextvars
 import sqlite3
 from datetime import date, datetime, timezone
 
@@ -227,14 +228,22 @@ async def actions_refresh(request: Request):
 @router.post("/api/refresh-prices")
 async def refresh_prices(request: Request):
     u = _need(request)
+    # réseau hors event loop ; le contexte (coffre ouvert) suit le thread
+    ctx = contextvars.copy_context()
+    return await run_in_threadpool(ctx.run, refresh_prices_for, u["username"])
+
+
+def refresh_prices_for(username: str) -> dict:
+    """Valorisation auto (cours frais → valorisation du jour) des comptes
+    `valuation_mode='auto'` d'un utilisateur. Synchrone : appelée par la route
+    (threadpool) et par la boucle d'automatisation (src/automation.py)."""
     conn = db()
     today = date.today().isoformat()
     status = []
 
-    async def fetch_sym(symbol: str, asset_class: str) -> tuple[float | None, str | None]:
-        """Cours frais (réseau hors event loop) → cache prices → EUR.
-        Retourne (prix EUR, erreur)."""
-        q = await run_in_threadpool(fetch_quote, symbol, asset_class)
+    def fetch_sym(symbol: str, asset_class: str) -> tuple[float | None, str | None]:
+        """Cours frais → cache prices → EUR. Retourne (prix EUR, erreur)."""
+        q = fetch_quote(symbol, asset_class)
         if not q:
             return None, "cours introuvable"
         conn.execute(
@@ -247,7 +256,7 @@ async def refresh_prices(request: Request):
         fxr = fx.lookup(conn, ccy_q, today, None)
         if fxr is None:
             try:  # taux manquant : un seul appel BCE, puis échec propre
-                rates = await run_in_threadpool(fx.fetch_daily, YAHOO_UA)
+                rates = fx.fetch_daily(YAHOO_UA)
                 for cc2, day, rate in rates:
                     if cc2 in FX_SUPPORTED and day <= today:
                         conn.execute(
@@ -278,9 +287,14 @@ async def refresh_prices(request: Request):
         if value <= 0:
             return
         dup = conn.execute(
-            "SELECT id FROM valuations WHERE account_id=? AND val_date=?", (aid, today)
+            "SELECT id, source FROM valuations WHERE account_id=? AND val_date=?", (aid, today)
         ).fetchone()
-        if not dup:
+        if dup:
+            # plusieurs passages par jour (automatisation) : la valeur auto du
+            # jour suit le dernier cours ; une saisie manuelle n'est jamais écrasée
+            if dup["source"] == "auto":
+                conn.execute("UPDATE valuations SET value=? WHERE id=?", (value, dup["id"]))
+        else:
             conn.execute(
                 "INSERT INTO valuations (account_id, val_date, value, source) VALUES (?,?,?, 'auto')",
                 (aid, today, value),
@@ -290,10 +304,10 @@ async def refresh_prices(request: Request):
     rows = conn.execute(
         "SELECT id, name, asset_class, symbol, quantity, open_date FROM accounts"
         " WHERE active=1 AND valuation_mode='auto' AND symbol<>''"
-        " AND asset_class<>'bourse' AND owner=?", (u["username"],)
+        " AND asset_class<>'bourse' AND owner=?", (username,)
     ).fetchall()
     for r in rows:
-        price_eur, err = await fetch_sym(r["symbol"], r["asset_class"])
+        price_eur, err = fetch_sym(r["symbol"], r["asset_class"])
         if err:
             status.append({"id": r["id"], "name": r["name"], "symbol": r["symbol"], "error": err})
             continue
@@ -302,7 +316,7 @@ async def refresh_prices(request: Request):
         nvals = conn.execute("SELECT COUNT(*) c FROM valuations WHERE account_id=?", (r["id"],)).fetchone()["c"]
         if nvals == 0 and r["asset_class"] not in CRYPTO_AUTO_CLASSES and r["open_date"]:
             years = max(1, min(10, date.today().year - date.fromisoformat(r["open_date"][:10]).year + 1))
-            chart = await run_in_threadpool(_yahoo_chart, r["symbol"], f"{years}y", "1mo")
+            chart = _yahoo_chart(r["symbol"], f"{years}y", "1mo")
             if chart:
                 f = chart_factor(r["symbol"])
                 for dstr, close in chart["points"]:
@@ -324,20 +338,20 @@ async def refresh_prices(request: Request):
     baccs = conn.execute(
         "SELECT a.id, a.name, a.open_date FROM accounts a"
         " WHERE a.active=1 AND a.valuation_mode='auto' AND a.asset_class='bourse' AND a.owner=?",
-        (u["username"],),
+        (username,),
     ).fetchall()
     if baccs:
         pos_rows = conn.execute(
             "SELECT p.* FROM positions p JOIN accounts a ON a.id=p.account_id"
             " WHERE p.active=1 AND a.asset_class='bourse' AND a.valuation_mode='auto'"
-            " AND a.owner=?", (u["username"],)
+            " AND a.owner=?", (username,)
         ).fetchall()
         by_acc: dict[int, list] = {}
         for p in pos_rows:
             by_acc.setdefault(p["account_id"], []).append(p)
         quotes: dict[str, tuple[float | None, str | None]] = {}
         for s in sorted({p["symbol"] for p in pos_rows}):
-            quotes[s] = await fetch_sym(s, "bourse")
+            quotes[s] = fetch_sym(s, "bourse")
         for acc in baccs:
             aid, name = acc["id"], acc["name"]
             poss = by_acc.get(aid, [])
@@ -356,7 +370,7 @@ async def refresh_prices(request: Request):
                 years = max(1, min(10, date.today().year - date.fromisoformat(acc["open_date"][:10]).year + 1))
                 charts: dict[str, dict] = {}
                 for s in sorted({p["symbol"] for p in poss}):
-                    ch = await run_in_threadpool(_yahoo_chart, s, f"{years}y", "1mo")
+                    ch = _yahoo_chart(s, f"{years}y", "1mo")
                     if ch and ch.get("points"):
                         charts[s] = {d: float(c) for d, c in ch["points"]}
                 need = {p["symbol"] for p in poss}

@@ -55,9 +55,11 @@ from src.routes.auth import router as auth_router
 from src.routes.crowdfund import router as crowdfund_router
 from src.routes.update import router as update_router
 from src.routes.extension import router as extension_router
+from src.routes.automation import router as automation_router
 from src.services import updates
 from src.static import NoCacheStatic
 from src import config
+from src import automation
 from src import crypto
 from src import security
 from src import l10n
@@ -234,20 +236,21 @@ app.include_router(auth_router)
 app.include_router(crowdfund_router)
 app.include_router(update_router)
 app.include_router(extension_router)
+app.include_router(automation_router)
 
 app.mount("/", NoCacheStatic(directory=PUBLIC_DIR, html=True), name="public")
 
 init_db()
 
-# module Crypto (v2026.09.050) : rafraîchissement automatique des wallets
-# non-custodial — rattrapage au boot si > 24 h, puis boucle quotidienne à
-# 06:00 Europe/Paris. Désactivable (PAT_CRYPTO_AUTO=0). Ne démarre JAMAIS de
-# réseau dans les tests (aucun wallet en base → sommeil).
-if os.environ.get("PAT_CRYPTO_AUTO", "1") != "0":
+# Rafraîchissements automatiques (2026.12.017) : wallets crypto et cours,
+# activation et fréquence réglables par utilisateur (Paramètres →
+# Automatisation). Remplace la boucle crypto quotidienne de la 2026.09.050.
+# PAT_AUTO=0 coupe tout (tests) ; PAT_CRYPTO_AUTO=0 / PAT_QUOTES_AUTO=0
+# coupent une source.
+if os.environ.get("PAT_AUTO", "1") != "0":
     threading.Thread(
-        target=crypto.auto_loop, args=(str(DB_PATH),), daemon=True,
-        name="pat-crypto-auto", kwargs={"max_age_h": float(
-            os.environ.get("PAT_CRYPTO_MAX_AGE_H", "24"))},
+        target=automation.auto_loop, args=(str(DB_PATH),), daemon=True,
+        name="pat-auto",
     ).start()
 
 # Mises à jour (P4a) : vérification périodique des releases GitHub (lecture
