@@ -58,6 +58,7 @@ async function pushValuation(m, text, manual = false) {
   if (amount === null) return { ok: false, error: 'amount_unreadable' };
   const r = await fetch(base + '/api/accounts/' + m.accountId + '/valuation', {
     method: 'POST',
+    credentials: 'omit',  // jeton seul, jamais le cookie de session du navigateur
     headers: { 'Authorization': 'Bearer ' + cfg.token, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       value: amount,
@@ -227,6 +228,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       try {
         const res = await fetch(base + '/api/cf/sync/ingest', {
           method: 'POST',
+          credentials: 'omit',  // jeton seul, jamais le cookie de session du navigateur
           headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cf.token },
           body: JSON.stringify({ captures: cf.captures }),
         });

@@ -57,7 +57,7 @@ async function main() {
   const cap = await chrome.storage.session.get('capture').then(r => r.capture || null).catch(() => null);
   let accs = [];
   try {
-    const r = await fetch(base + '/api/accounts', { headers: H });
+    const r = await fetch(base + '/api/accounts', { credentials: 'omit', headers: H });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
     accs = (d.accounts || []).filter(a => !a.close_date && a.active !== false && a.valuation_mode !== 'auto');
@@ -91,6 +91,7 @@ async function main() {
     try {
       const r = await fetch(base + '/api/accounts/' + $('pAcc').value + '/valuation', {
         method: 'POST',
+        credentials: 'omit',  // jeton seul, jamais le cookie de session du navigateur
         headers: H,
         body: JSON.stringify({ value: amt, val_date: $('pDate').value, note: $('pNote').value.trim() }),
       });
