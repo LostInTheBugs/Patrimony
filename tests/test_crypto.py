@@ -579,3 +579,34 @@ def test_llama_native_key_mapping():
         == "coingecko:polygon-ecosystem-token"
     # symbole inconnu → pas de prix llama natif (fallback exchange_rate)
     assert crypto._llama_native_key("ethereum", "???") is None
+
+
+def test_refresh_owner_commits_integration(tmp_path, monkeypatch):
+    """Rafraîchissement automatique (auto_loop → refresh_owner) : l'étape
+    d'intégration (valorisations source='cw') doit être validée. Avant le
+    correctif, la connexion était fermée sans commit : la valeur du compte
+    restait figée au dernier rafraîchissement manuel."""
+    db = tmp_path / "pat.db"
+    c = sqlite3.connect(db)
+    c.row_factory = sqlite3.Row
+    schema_data(c)
+    wid = _wallet(c)
+    c.execute("INSERT INTO accounts (id, owner, name, asset_class, valuation_mode)"
+              " VALUES (42, 'alice', 'Ledger (non-custodial)', 'crypto', 'auto')")
+    c.execute("UPDATE cw_wallets SET account_id=42 WHERE id=?", (wid,))
+    c.commit()
+    c.close()
+
+    def fake_refresh_wallet(conn, owner, wallet_id, full=True):
+        # comme refresh_integration : écrit sans commit
+        conn.execute("INSERT INTO valuations (account_id, val_date, value, source)"
+                     " VALUES (42, ?, 1234.5, 'cw')", (TODAY.isoformat(),))
+        return {"wallet": wallet_id, "ok": True}
+
+    monkeypatch.setattr(crypto, "refresh_wallet", fake_refresh_wallet)
+    for kw in ({}, {"wallet_id": wid}):
+        assert crypto.refresh_owner(str(db), "alice", **kw)["ok"] is not False
+    c = sqlite3.connect(db)
+    n = c.execute("SELECT COUNT(*) FROM valuations WHERE account_id=42 AND source='cw'").fetchone()[0]
+    c.close()
+    assert n == 2
