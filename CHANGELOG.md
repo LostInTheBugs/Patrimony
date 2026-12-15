@@ -2,6 +2,17 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Data reliability: "empty auto source" false positive** on crypto wallets
+  and crowdfunding platforms (e.g. Ledger, Bricks.co, La Première Brique).
+  These automatic accounts are fed by the Crypto and Crowdfunding modules and
+  have no ticker symbol by design; the check now only flags automatic
+  accounts that have neither a symbol, nor positions (stocks), nor a linked
+  wallet or platform.
+
 ## [2026.12.014] — 2026-12-15
 
 ### Fixed
