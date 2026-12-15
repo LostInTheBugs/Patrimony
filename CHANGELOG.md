@@ -2,6 +2,25 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.017] — 2026-12-15
+
+### Added
+
+- **Settings → Automation**: each user chooses, per source, whether the
+  server refreshes it on its own and how often (every 1, 2, 3, 6 or 12 hours,
+  daily or weekly, at a chosen hour, Paris time), and sees the last and next
+  run.
+  - Crypto wallets (Ledger…): previously a fixed daily refresh at 06:00, now
+    configurable (default unchanged).
+  - Stock prices and listed assets (PEA, CTO, accounts with a symbol): new
+    automatic refresh, daily at 18:00 by default. Until now prices were only
+    refreshed by hand. Several runs on the same day update today's automatic
+    value; a value entered by hand is never overwritten.
+  - Crowdfunding stays fed by the browser extension (the server cannot log in
+    to the platforms).
+- Environment variables `PAT_AUTO` and `PAT_QUOTES_AUTO` to turn automation
+  off on a server. `PAT_CRYPTO_MAX_AGE_H` is no longer used.
+
 ## [2026.12.016] — 2026-12-15
 
 ### Fixed
