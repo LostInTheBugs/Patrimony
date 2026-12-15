@@ -1483,14 +1483,22 @@ def refresh_owner(db_path: str, owner: str, wallet_id: int | None = None,
         conn = sqlite3.connect(db_path)
         conn.row_factory = sqlite3.Row
         try:
+            # refresh_wallet ne valide pas sa dernière étape (intégration :
+            # valorisations source='cw', coût du compte) — les routes le font.
+            # Sans ce commit, la fermeture de la connexion annulait
+            # l'intégration : last_refresh avançait mais la valeur du compte
+            # restait figée au dernier rafraîchissement manuel.
             if wallet_id is not None:
-                return refresh_wallet(conn, owner, wallet_id, full=full)
+                rep = refresh_wallet(conn, owner, wallet_id, full=full)
+                conn.commit()
+                return rep
             out = []
             ids = [r["id"] for r in conn.execute(
                 "SELECT id FROM cw_wallets WHERE owner=?", (owner,))]
             for wid in ids:
                 _state_set(owner, wallet_id=wid, step="pending")
                 out.append(refresh_wallet(conn, owner, wid, full=full))
+                conn.commit()
             return {"ok": True, "wallets": out}
         finally:
             conn.close()

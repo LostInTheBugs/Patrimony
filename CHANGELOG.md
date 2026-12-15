@@ -2,6 +2,17 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Crypto wallets: the account value stayed frozen after automatic
+  refreshes** (e.g. Ledger stuck at its last manual refresh). The daily
+  background refresh scanned the wallet but closed its database connection
+  without committing the last step, so the new valuations were rolled back
+  while the "last refresh" time moved forward. The background refresh now
+  commits after each wallet.
+
 ## [2026.12.015] — 2026-12-15
 
 ### Fixed
