@@ -2,6 +2,16 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.018] — 2026-12-15
+
+### Added
+
+- **Settings → Automation, stock prices: refresh at market open, at market
+  close, or both** (Euronext hours, Paris time, Monday to Friday: 09:15 and
+  17:45, a quarter of an hour after the open and the close). A regular
+  interval is still available. New default: at the close; a frequency
+  already chosen in 2026.12.017 is kept.
+
 ## [2026.12.017] — 2026-12-15
 
 ### Added

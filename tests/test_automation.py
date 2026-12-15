@@ -194,3 +194,46 @@ def test_same_day_auto_valuation_follows_latest_quote(admin_c, monkeypatch):
     finally:
         conn.close()
     assert v == 99
+
+
+# ------------------------------------------------------------------ horaires de marché (2026.12.018)
+
+def test_market_close_weekdays():
+    # mardi 15/12/2026 : clôture 17:45
+    last = T(2026, 12, 14, 17, 46).timestamp()
+    assert not automation.is_due_market(T(2026, 12, 15, 17, 40), last, 2)
+    assert automation.is_due_market(T(2026, 12, 15, 17, 45), last, 2)
+    assert automation.next_run_market(T(2026, 12, 15, 12), last, 2) == T(2026, 12, 15, 17, 45)
+
+
+def test_market_open_and_both():
+    last = T(2026, 12, 15, 9, 16).timestamp()
+    assert not automation.is_due_market(T(2026, 12, 15, 12), last, 1)
+    assert automation.is_due_market(T(2026, 12, 15, 17, 50), last, 3)
+    assert not automation.is_due_market(T(2026, 12, 15, 17, 50), last, 1)
+    assert automation.next_run_market(T(2026, 12, 15, 12), last, 3) == T(2026, 12, 15, 17, 45)
+    assert automation.next_run_market(T(2026, 12, 15, 12), last, 1) == T(2026, 12, 16, 9, 15)
+
+
+def test_market_skips_weekend():
+    last = T(2026, 12, 18, 17, 46).timestamp()  # vendredi après clôture
+    assert not automation.is_due_market(T(2026, 12, 19, 18), last, 2)  # samedi
+    assert not automation.is_due_market(T(2026, 12, 20, 18), last, 2)  # dimanche
+    assert automation.next_run_market(T(2026, 12, 19, 12), last, 3) == T(2026, 12, 21, 9, 15)
+    # passage manqué vendredi → rattrapé le week-end
+    assert automation.is_due_market(T(2026, 12, 19, 12), T(2026, 12, 18, 10).timestamp(), 2)
+
+
+def test_market_api_and_defaults(admin_c):
+    m = _new_member(admin_c, "auto-market")
+    q = m.get("/api/automation").json()["sources"]["quotes"]
+    assert q["market"] == 2  # défaut : à la clôture
+    assert "market" not in m.get("/api/automation").json()["sources"]["cw"]
+    r = m.put("/api/automation", json={"quotes": {"market": 3}})
+    assert r.status_code == 200 and r.json()["sources"]["quotes"]["market"] == 3
+    assert m.put("/api/automation", json={"quotes": {"market": 4}}).status_code == 400
+    assert m.put("/api/automation", json={"cw": {"market": 1}}).status_code == 400
+    # un choix de fréquence fait en 2026.12.017 est conservé (mode intervalle)
+    m2 = _new_member(admin_c, "auto-market-legacy")
+    m2.put("/api/automation", json={"quotes": {"every": 6}})
+    assert m2.get("/api/automation").json()["sources"]["quotes"]["market"] == 0
