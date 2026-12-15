@@ -2,6 +2,22 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Crowdfunding capture on Bricks.co enriched nothing** ("0 project(s)
+  enriched"). The extension hooked `fetch`/`XMLHttpRequest` from its content
+  script, which runs in Chrome's isolated world and therefore never saw the
+  JSON responses of the Bricks app. Extension 1.3.3 adds a small script in the
+  page's own world (`content-cf-main.js`) that observes those JSON responses
+  read-only and relays them to the extension. The options page now shows how
+  many JSON responses were captured.
+- **Bricks.co "My projects" list redesign** (no more per-project links): the
+  extension now reads each row's text (instalments received "58/120",
+  remaining duration, cumulative income, date) and the server uses the
+  remaining duration and income it sends.
+
 ## [2026.12.018] — 2026-12-15
 
 ### Added
