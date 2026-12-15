@@ -1387,6 +1387,28 @@ def overview_rows(conn, owners: list[str]) -> list[dict]:
         "ratio": t_ratio, "annual_pct": t_annual}}
 
 
+_CF_INCOME_KEYS = ("revenu", "intérêt", "interet", "interest", "dividende",
+                   "loyer", "coupon", "bonus", "prime", "parrainage")
+
+
+def encours_delta(platform: str, typ: str, amount: float) -> float:
+    """Effet d'une opération (rattachée à un projet) sur le capital encore dû.
+    Classement par TYPE, pas par signe : selon l'export, un achat Bricks peut
+    arriver en montant positif (l'import fait déjà abs()) — compté comme une
+    sortie, il ramenait l'encours Bricks à 0. Mise → +|montant| ; revenu → 0 ;
+    autre (remboursement, revente) → −|montant|."""
+    t = typ or ""
+    tl = t.lower()
+    if (t in BRICKS_INVEST_TYPES or t.startswith(LPB_INVEST_PREFIX)
+            or "achat" in tl or "souscription" in tl):
+        return abs(amount)
+    if any(k in tl for k in _CF_INCOME_KEYS):
+        return 0.0
+    if amount < 0:  # type inconnu mais sortie d'argent vers le projet
+        return -amount
+    return -abs(amount)
+
+
 def reconstitute_series(conn, owner: str, platform: str) -> list[tuple[str, float]]:
     """Grille fin-de-mois du patrimoine d'UNE plateforme (cash + encours au coût),
     calibrée sur le patrimoine actuel (mêmes conventions que le tracker) :
