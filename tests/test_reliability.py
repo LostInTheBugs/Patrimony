@@ -250,3 +250,32 @@ def test_8_isolation_membres_et_sans_session(admin_c):
     anon = TestClient(app.app)
     r = anon.get("/api/reliability")
     assert r.status_code == 401
+
+
+def test_9_comptes_auto_alimentes_par_module_pas_vides(admin_c):
+    """Wallet crypto (cw_wallets) et plateforme crowdfunding (cf_platforms) :
+    comptes-auto sans symbole PAR CONCEPTION — pas de « source auto vide »."""
+    c = _new_member(admin_c, "rel210")
+    today = date.today()
+    w = _acc(c, "Ledger wallet", asset_class="crypto")
+    cf = _acc(c, "Bricks plateforme", asset_class="divers")   # l'API refuse la classe crowdfunding
+    nu = _acc(c, "Crypto auto nue", asset_class="crypto")
+    for a in (w, cf, nu):
+        _upd(a, valuation_mode="auto")
+    _upd(cf, asset_class="crowdfunding")
+    _val_src(w, 5000.0, today, "cw")
+    _val_src(cf, 3000.0, today, "cf")
+    _val_src(nu, 100.0, today, "auto")
+    conn = db()
+    try:
+        conn.execute("INSERT INTO cw_wallets (owner, label, address, account_id) VALUES (?,?,?,?)",
+                     ("rel210", "Ledger", "0x" + "1" * 40, w))
+        conn.execute("INSERT INTO cf_platforms (owner, platform, account_id) VALUES (?,?,?)",
+                     ("rel210", "bricks", cf))
+        conn.commit()
+    finally:
+        conn.close()
+    d = _rel(c)
+    assert "auto_empty" not in _by_name(d, "Ledger wallet")["issues"]
+    assert "auto_empty" not in _by_name(d, "Bricks plateforme")["issues"]
+    assert "auto_empty" in _by_name(d, "Crypto auto nue")["issues"]

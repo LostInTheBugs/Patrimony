@@ -13,6 +13,7 @@ dans fx_rates via src/fx.lookup (« 1 EUR = X devises », valeur EUR =
 native / rate).
 """
 
+import sqlite3
 from datetime import date
 
 from src import fx
@@ -42,6 +43,17 @@ def _parse_date(s) -> date | None:
         return date.fromisoformat(str(s)[:10])
     except ValueError:
         return None
+
+
+def _module_fed(conn, aid: int) -> bool:
+    """Le compte est-il alimenté par le module Crypto (wallet) ou Crowdfunding ?"""
+    for table in ("cw_wallets", "cf_platforms"):
+        try:
+            if conn.execute(f"SELECT 1 FROM {table} WHERE account_id=? LIMIT 1", (aid,)).fetchone():
+                return True
+        except sqlite3.OperationalError:   # table absente (base ancienne)
+            pass
+    return False
 
 
 def data_health(conn, owners: list[str], today: date | None = None) -> dict:
@@ -153,7 +165,10 @@ def data_health(conn, owners: list[str], today: date | None = None) -> dict:
                 ).fetchone()["n"]
                 empty = n_pos == 0
             else:
-                empty = not symbol
+                # Comptes-auto alimentés par un module (wallet crypto
+                # cw_wallets, plateforme crowdfunding cf_platforms) : pas de
+                # symbole par conception, la source est le module lui-même.
+                empty = not symbol and not _module_fed(conn, aid)
             if empty:
                 issues.append("auto_empty")        # critique
                 critical = True
