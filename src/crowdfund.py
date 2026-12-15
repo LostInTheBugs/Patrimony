@@ -932,6 +932,13 @@ def _parse_lpb_cards(cards) -> list:
         if status:
             item["status_raw"] = status
             item["status"] = status  # gardé pour rapport
+        # liste Bricks (2026-12) : durée restante et revenus cumulés par ligne
+        rest = _to_float(c.get("rest_months"))
+        if rest is not None:
+            item["rest_months"] = rest
+        inc = _to_float(c.get("interest_received"))
+        if inc is not None and inc > 0:
+            item["interest_received"] = inc
         d = c.get("date") or c.get("start_date")
         if d:
             iso = _parse_fr_text_date(d)

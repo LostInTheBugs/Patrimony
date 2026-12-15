@@ -540,3 +540,35 @@ def test_cf_boot_purge_vaulted_leftovers():
         conn.close()
     # (la purge des données des membres DOTÉS d'un coffre est vérifiée en réel
     #  par test_cf_data_lives_in_vault : plus rien en clair après l'init)
+
+
+def test_cf_ingest_bricks_rows_2026_12():
+    """Liste Bricks refondue (2026-12, sans liens) : lignes texte parsées par
+    l'extension → durée, durée restante et revenus cumulés enrichis."""
+    c = TestClient(app.app)
+    _login(c, "admin", "admin-test-2026")
+    assert c.post("/api/cf/projects", json={
+        "platform": "bricks", "name": "Immeuble Les Viviers Test", "invested": 100,
+        "rate": 0, "duration_months": 0, "status": "en_cours",
+    }).status_code == 200
+    tok = c.post("/api/tokens", json={"name": "ext-cf-rows", "scope": "crowdfund"}).json()["token"]
+    ext = TestClient(app.app)
+    ext.headers.update({"Authorization": f"Bearer {tok}"})
+    payload = {"captures": [{
+        "platform": "bricks", "url": "https://app.bricks.co/portfolio/properties",
+        "ts": "2026-12-15T16:00:00Z", "status": 200,
+        "body": {"_dom": {"cards": [{
+            "name": "Immeuble Les Viviers Test", "duration_months": 120,
+            "rest_months": 62, "interest_received": 74.79, "date": "2022-02-01",
+        }]}},
+    }]}
+    r = ext.post("/api/cf/sync/ingest", json=payload)
+    assert r.status_code == 200, r.text
+    s = r.json()["summary"]
+    assert s["projects_matched"] >= 1 and s["fields_filled"] >= 3
+    p = next(x for x in c.get("/api/cf/projects").json()["projects"] if x["name"] == "Immeuble Les Viviers Test")
+    assert p["duration_months"] == 120 and p["rest_months"] == 62
+    assert abs(p["interest_received"] - 74.79) < 0.01
+    # base partagée entre modules de test : retirer le jeton créé
+    tid = next(x["id"] for x in c.get("/api/tokens").json()["tokens"] if x["name"] == "ext-cf-rows")
+    assert c.delete(f"/api/tokens/{tid}").status_code == 200

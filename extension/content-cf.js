@@ -2,7 +2,8 @@
 // Patrimony Capture — content script Crowdfunding (v1.0, porté du
 // Crowdfunding Tracker Sync v1.4 — parseurs Bricks.co / La Première
 // Brique éprouvés en production).
-// Capture : 1) réponses JSON (fetch + XHR) quand l'app en fait ;
+// Capture : 1) réponses JSON (fetch + XHR) quand l'app en fait, observées
+//              par content-cf-main.js dans le monde de la page ;
 //           2) DOM structuré : cards liste (LPB / Bricks), page projet
 //              (h1 + montants), en cliquant automatiquement les ONGLETS
 //              (Bricks : En cours / Remboursés / Terminés) et les boutons
@@ -16,8 +17,7 @@
   if (window.__patCfContent) return;
   window.__patCfContent = true;
   let jsonSeen = 0;
-  let fetchWrapped = 0;
-  let domSent = 0;
+    let domSent = 0;
   const host = location.hostname;
   const platform = host.includes("bricks") ? "bricks" : "lapremierebrique";
 
@@ -27,51 +27,15 @@
     } catch (e) {}
   }
 
-  // ---------- wrapper fetch (réponses JSON) ----------
-  const _fetch = window.fetch.bind(window);
-  window.fetch = async function (...args) {
-    fetchWrapped++;
-    let url = "";
-    try { url = typeof args[0] === "string" ? args[0] : (args[0]?.url || ""); } catch (e) {}
-    const res = await _fetch(...args).catch((e) => { throw e; });
-    try {
-      const ct = res.headers.get("content-type") || "";
-      if (ct.includes("json")) {
-        const clone = res.clone();
-        const data = await clone.json().catch(() => null);
-        if (data !== null) {
-          jsonSeen++;
-          notify("pat-cf-capture", { url, body: data, status: res.status, platform, ts: Date.now() });
-        }
-      }
-    } catch (e) {}
-    return res;
-  };
-
-  // ---------- wrapper XMLHttpRequest (réponses JSON) ----------
-  const _open = XMLHttpRequest.prototype.open;
-  const _send = XMLHttpRequest.prototype.send;
-  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-    this.__ctUrl = url || "";
-    return _open.call(this, method, url, ...rest);
-  };
-  XMLHttpRequest.prototype.send = function (...args) {
-    const url = this.__ctUrl || "";
-    this.addEventListener("load", function () {
-      try {
-        const ct = this.getResponseHeader("content-type") || "";
-        if (ct.includes("json")) {
-          let data = null;
-          try { data = JSON.parse(this.responseText); } catch (e) {}
-          if (data !== null) {
-            jsonSeen++;
-            notify("pat-cf-capture", { url, body: data, status: this.status, platform, ts: Date.now() });
-          }
-        }
-      } catch (e) {}
-    });
-    return _send.apply(this, args);
-  };
+  // ---------- réponses JSON de l'application ----------
+  // Observées par content-cf-main.js (monde de la page) puis relayées ici :
+  // depuis ce monde isolé, remplacer window.fetch ne voit pas les requêtes
+  // de l'application.
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || !e.data || e.data.__patcf_json !== true) return;
+    jsonSeen++;
+    notify("pat-cf-capture", { url: e.data.url, body: e.data.body, status: e.data.status, platform, ts: Date.now() });
+  });
 
   // ---------- utilitaires ----------
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -266,6 +230,44 @@
     return out;
   }
 
+  // Liste « Mes projets » Bricks (refonte 2026-12) : plus aucun lien
+  // <a href> par projet, des lignes de texte. Chaque ligne se lit ainsi :
+  //   <nb briques> / <nom> / « 58/120 échéances perçues » / « 5 ans et 2 mois »
+  //   (ou « Terminé ») / « +74,79 € » / « 01/02/2022 » / « Royalties »
+  // Ancrage sur la ligne « X/Y échéances perçues » ; le nom la précède.
+  function parseRemaining(t) {
+    const s = normName(t).toLowerCase();
+    if (/^termin/.test(s)) return 0;
+    const y = s.match(/(\d+)\s*ans?/);
+    const m = s.match(/(\d+)\s*mois/);
+    if (!y && !m) return null;
+    return (y ? parseInt(y[1], 10) * 12 : 0) + (m ? parseInt(m[1], 10) : 0);
+  }
+  function collectBricksRows() {
+    const out = [];
+    const lines = (document.body ? document.body.innerText : "").split("\n").map(normName).filter(Boolean);
+    for (let i = 1; i < lines.length; i++) {
+      const ech = lines[i].match(/^(\d+)\s*\/\s*(\d+)\s+[ée]ch[ée]ances?\s+per[çc]ues?/i);
+      if (!ech) continue;
+      const name = lines[i - 1];
+      if (!name || name.length < 3 || name.length > 120 || /^\d+$/.test(name)) continue;
+      const card = { name, duration_months: parseInt(ech[2], 10) };
+      const rest = parseRemaining(lines[i + 1] || "");
+      if (rest !== null) {
+        card.rest_months = rest;
+        if (rest === 0) card.status = "Terminé";
+      }
+      for (let k = i + 1; k < Math.min(i + 5, lines.length); k++) {
+        const inc = lines[k].match(/^\+\s*([\d][\d\s.,]*)\s*€/);
+        if (inc && card.interest_received === undefined) card.interest_received = parseFloat(inc[1].replace(/\s/g, "").replace(",", "."));
+        const dt = lines[k].match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+        if (dt && !card.date) card.date = `${dt[3]}-${dt[2]}-${dt[1]}`;
+      }
+      out.push(card);
+    }
+    return out;
+  }
+
   // ---------- extraction DOM complète (onglets + charger plus + fusion) ----------
   async function extractDom() {
     const body = {};
@@ -278,7 +280,9 @@
 
       const collect = () => {
         if (platform === "bricks" && !isLpbDetail) {
-          allCards = allCards.concat(collectBricksCards());
+          const rows = collectBricksRows();
+          const bc = rows.length ? rows : collectBricksCards();
+          allCards = allCards.concat(bc);
         } else if (!isLpbDetail) {
           allCards = allCards.concat(collectLpbCards());
         } else {
@@ -350,7 +354,7 @@
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg && msg.type === "pat-cf-ping") {
-      sendResponse({ ok: true, jsonSeen, fetchWrapped, domSent, url: location.href, platform });
+      sendResponse({ ok: true, jsonSeen, domSent, url: location.href, platform });
     }
     if (msg && msg.type === "pat-cf-force") {
       extractDom();

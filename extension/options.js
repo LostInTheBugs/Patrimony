@@ -25,6 +25,7 @@ async function load() {
   const nInj = (d.injected || []).length;
   $('cfStatus').textContent = (cfg.cfEnabled ? '✅ Capture active sur Bricks/LPB — ' : '⏸ Capture désactivée — ') +
     'captures en attente : ' + ((cfg.cfCaptures || []).length) + (nInj ? ' · pages vues : ' + nInj : '') +
+    ' · réponses JSON captées : ' + (d.jsonSeen || 0) +
     (d.lastSendAt ? ' · dernier envoi : ' + new Date(d.lastSendAt).toLocaleString('fr-FR') : '') +
     (d.lastError ? ' · ⚠️ ' + d.lastError : '');
   renderMappings(cfg.mappings, cfg.autoLog);

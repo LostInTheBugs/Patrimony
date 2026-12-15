@@ -162,20 +162,25 @@ async function readCf() {
   };
 }
 
+const CF_SCRIPTS = [
+  // monde isolé : DOM + relais vers l'extension
+  { id: 'patcf-main', js: ['content-cf.js'], runAt: 'document_start', allFrames: true },
+  // monde de la page : observe les réponses JSON de l'application
+  { id: 'patcf-world', js: ['content-cf-main.js'], runAt: 'document_start', allFrames: true, world: 'MAIN' },
+];
+
 async function syncCfScript() {
   const { enabled } = await readCf();
   let have = [];
   try { have = await chrome.scripting.getRegisteredContentScripts(); } catch { have = []; }
-  const has = have.some(s => s.id === 'patcf-main');
-  if (enabled && !has) {
-    try {
-      await chrome.scripting.registerContentScripts([{
-        id: 'patcf-main', js: ['content-cf.js'],
-        matches: cfPatterns(), runAt: 'document_start', allFrames: true,
-      }]);
-    } catch (e) { console.warn('register patcf', e); }
-  } else if (!enabled && has) {
-    try { await chrome.scripting.unregisterContentScripts({ ids: ['patcf-main'] }); } catch {}
+  const ids = new Set(have.map(s => s.id));
+  for (const def of CF_SCRIPTS) {
+    if (enabled && !ids.has(def.id)) {
+      try { await chrome.scripting.registerContentScripts([{ ...def, matches: cfPatterns() }]); }
+      catch (e) { console.warn('register ' + def.id, e); }
+    } else if (!enabled && ids.has(def.id)) {
+      try { await chrome.scripting.unregisterContentScripts({ ids: [def.id] }); } catch {}
+    }
   }
 }
 
@@ -197,7 +202,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const dedup = new Map();
       for (const c of cf.captures) dedup.set(c.url, c);
       const list = [...dedup.values()].slice(-CF_MAX);
-      cf.diag.jsonSeen = (cf.diag.jsonSeen || 0) + 1;
+      if (!(p.body && typeof p.body === 'object' && '_dom' in p.body)) cf.diag.jsonSeen = (cf.diag.jsonSeen || 0) + 1;
       cf.diag.lastUrl = String(p.url || '').slice(0, 200);
       await chrome.storage.local.set({ cfCaptures: list, cfDiag: cf.diag });
       sendResponse({ ok: true, n: list.length });
