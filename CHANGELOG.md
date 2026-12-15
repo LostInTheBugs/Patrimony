@@ -2,6 +2,22 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Crowdfunding capture: "Send" was refused with "Token with 'crowdfund'
+  scope required"** although a crowdfund token was configured. Chrome also
+  sends the browser's Patrimony session cookie with the extension's requests,
+  and the server authenticated the cookie first, so the token and its scope
+  were ignored. An explicit `Authorization: Bearer` token now takes precedence
+  over the session cookie (an invalid token no longer falls back to the
+  cookie), and the extension no longer sends cookies at all
+  (`credentials: 'omit'`).
+- **Patrimony Capture extension 1.3.2**: when enabling Crowdfunding capture,
+  a refused access request now names the missing sites and shows Chrome's
+  exact error, with how to grant access by hand.
+
 ## [2026.12.013] — 2026-12-14
 
 ### Changed

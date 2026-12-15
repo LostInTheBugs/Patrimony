@@ -75,7 +75,7 @@ async function refreshAccounts() {
   const token = $('oToken').value.trim();
   if (!origin || !token) return;
   try {
-    const r = await fetch(origin + '/api/accounts', { headers: { 'Authorization': 'Bearer ' + token } });
+    const r = await fetch(origin + '/api/accounts', { credentials: 'omit', headers: { 'Authorization': 'Bearer ' + token } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
     ACCOUNTS = (d.accounts || []).filter(a => a.valuation_mode !== 'auto' && !a.close_date);
@@ -210,7 +210,7 @@ function describeHttp(status, detail) {
 async function testConnection(origin, token) {
   let r;
   try {
-    r = await fetch(origin + '/api/accounts', { headers: { 'Authorization': 'Bearer ' + token } });
+    r = await fetch(origin + '/api/accounts', { credentials: 'omit', headers: { 'Authorization': 'Bearer ' + token } });
   } catch (e) {
     return { ok: false, msg: await describeFailure(origin, e) };
   }

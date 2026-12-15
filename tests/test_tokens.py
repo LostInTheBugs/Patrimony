@@ -157,3 +157,23 @@ def test_token_scope_capture_only_two_endpoints(admin_c):
     full = admin_c.post("/api/tokens", json={"name": "full-cap", "scope": "full"}).json()
     fh = {"Authorization": "Bearer " + full["token"]}
     assert b.get("/api/export", headers=fh).status_code == 200
+
+
+def test_bearer_wins_over_session_cookie(admin_c):
+    """L'extension envoie son jeton ET Chrome peut joindre le cookie de session :
+    le jeton (et sa portée) doit primer (régression « Jeton à portée
+    'crowdfund' requis » alors qu'un jeton crowdfund était fourni)."""
+    r = admin_c.post("/api/tokens", json={"name": "cf-cookie", "scope": "crowdfund"})
+    assert r.status_code == 200, r.text
+    h = {"Authorization": "Bearer " + r.json()["token"]}
+    try:
+        # admin_c porte le cookie de session : l'ingestion doit voir la portée crowdfund
+        r2 = admin_c.post("/api/cf/sync/ingest", headers=h, json={"captures": []})
+        assert r2.status_code != 403, r2.text
+        # et la portée restreint bien la requête même avec le cookie présent
+        assert admin_c.get("/api/accounts", headers=h).status_code == 403
+        # Bearer invalide + cookie : pas de repli silencieux sur le cookie
+        assert admin_c.get("/api/accounts", headers={"Authorization": "Bearer nope-" + "x" * 30}).status_code == 401
+    finally:
+        tid = next(x["id"] for x in admin_c.get("/api/tokens").json()["tokens"] if x["name"] == "cf-cookie")
+        assert admin_c.delete(f"/api/tokens/{tid}").status_code == 200

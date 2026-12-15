@@ -135,8 +135,16 @@ def _routed_path(request: Request) -> str:
 
 
 def _me(request: Request) -> sqlite3.Row | None:
+    # Un jeton Bearer explicite PRIME sur le cookie de session : l'extension
+    # envoie son jeton (portée capture/crowdfund) et Chrome peut y joindre le
+    # cookie de session du même navigateur. Sans cette priorité, la requête
+    # était authentifiée par le cookie, sans portée, et l'ingestion
+    # Crowdfunding répondait « Jeton à portée 'crowdfund' requis ».
+    # Un Bearer invalide n'a pas de repli sur le cookie (→ 401).
+    auth_hdr = request.headers.get("authorization", "")
+    has_bearer = auth_hdr[:7].lower() == "bearer " and bool(auth_hdr[7:].strip())
     token = request.cookies.get(COOKIE)
-    if token:
+    if token and not has_bearer:
         conn = db_main()
         try:
             row = conn.execute(
