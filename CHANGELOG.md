@@ -2,6 +2,25 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.024] — 2026-12-16
+
+### Added
+
+- **Monthly review — unexplained change**: the market effect is what is
+  left once flows and FX are taken out, so it used to absorb missing
+  operations and entry errors. When the data cannot attribute an
+  account's change, it now goes to a new "Unexplained change" line
+  instead, with a warning that lists the accounts to check and why: a
+  cash, savings or crowdfunding account moving beyond normal interest
+  (0.5 %, 3 %, 2 % of its value, €20 minimum) without a matching
+  operation; operations recorded but no valuation entered that month; a
+  first valuation with no starting balance. Unusually large market moves
+  on listed accounts (e.g. over 15 % in a month for stocks, 40 % for
+  crypto) stay in the market effect but are flagged. The drivers still
+  add up to the change in net worth. API: `GET /api/review` gains
+  `drivers.unexplained` and an `unexplained` block (`amount`,
+  `share_pct`, `accounts`, `suspect`).
+
 ## [2026.12.023] — 2026-12-16
 
 ### Fixed
