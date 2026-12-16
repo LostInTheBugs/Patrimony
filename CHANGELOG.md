@@ -2,6 +2,22 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.022] — 2026-12-16
+
+### Added
+
+- **Household cash flow** (new page, after Goals): what comes in and goes
+  out of the household each month. Next 12 months: recurring income and
+  expense rules plus loan repayments (Loans module schedule, insurance
+  included; can be switched off), with the projected current-account
+  balance. Last 12 months: income received, expenses and invested savings
+  (deposits − withdrawals) from recorded operations. Monthly income,
+  expenses, loans and savings capacity, savings rate and debt ratio; in
+  the admin's family view, a per-member breakdown. Warns when the projected
+  balance turns negative, when a recurring expense looks like a loan
+  repayment (counted twice), and lists loans that end within 12 months.
+  API: `GET /api/household?family=&member=&loans=`.
+
 ## [2026.12.021] — 2026-12-16
 
 ### Fixed
