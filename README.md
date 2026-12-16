@@ -49,6 +49,13 @@ class, multi-year history) is hosted for review:
   scenarios with stated assumptions, required monthly saving and FIRE
   integration, exposed via `GET/POST/PUT/DELETE /api/goals` and included
   in export/import
+- **Household cash flow**: income, expenses and loan repayments of the
+  household (yourself, or the whole family in the admin's family view) —
+  the next 12 months from recurring rules and the loan schedules, the last
+  12 months from recorded operations, savings capacity, savings rate, debt
+  ratio, per-member breakdown, loans ending soon and a warning when a
+  recurring expense duplicates a loan repayment, exposed via
+  `GET /api/household`
 - **Passive income tracking**: recurring rules (monthly/quarterly/yearly/
   custom), 12-month expected-income calendar, actual income chart
 - **Index comparison**: S&P 500, Nasdaq, MSCI World, STOXX 600, CAC 40,
