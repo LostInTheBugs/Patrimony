@@ -279,3 +279,22 @@ def test_09_cycle_de_vie_export_import(admin_c):
     g = _goal_by_id(_member_goals(c), gid)
     assert g["name"] == "Projet U9"
     assert g["target"] == 25000
+
+
+def test_10_rythme_observed_negatif(admin_c):
+    """Cas 10 (mission O7) : valos à -6 mois 10 000 puis hier 8 000 →
+    pace_month < 0, scénario « observed » présent avec reach_date None,
+    série observed bornée à 0 (aucune valeur négative)."""
+    c = _new_member(admin_c, "obj-u10")
+    acc = _acc(c, "Compte U10")
+    _val(c, acc, 10000, _shift_months(date.today(), -6))
+    _val(c, acc, 8000, date.today() - timedelta(days=1))
+    gid = _make_goal(c, "Suivi U10", kind="custom", target_amount=20000)
+    g = _goal_by_id(_member_goals(c), gid)
+    assert g["pace_month"] is not None and g["pace_month"] < 0
+    obs = [s for s in g["scenarios"] if s["key"] == "observed"]
+    assert len(obs) == 1
+    assert obs[0]["reach_date"] is None
+    ser = g["series"].get("observed") or []
+    assert ser
+    assert all(v >= 0 for v in ser)

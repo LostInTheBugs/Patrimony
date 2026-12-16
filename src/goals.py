@@ -241,7 +241,8 @@ def goal_progress(conn, goal: dict, owners: list, settings: dict,
     v0 = history[i0]["value"]
     pace_months = (today.year - d0.year) * 12 + today.month - d0.month
     pace_month = None
-    if pace_months >= 3 and v_today - v0 > 0:
+    # FIX O7 (SPEC §2.5) : aucune condition de signe — un rythme négatif reste calculé.
+    if pace_months >= 3 and v_today != v0:
         pace_month = (v_today - v0) / pace_months
 
     # 6-8. Projection, statut, pouvoir d'achat
@@ -303,7 +304,7 @@ def goal_progress(conn, goal: dict, owners: list, settings: dict,
             scenarios_out.append(_scen(key, pct, caps, reach_m))
         caps_obs = None
         if pace_month is not None:
-            caps_obs = [current + pace_month * m for m in range(MAX_MONTHS + 1)]
+            caps_obs = [max(0, current + pace_month * m) for m in range(MAX_MONTHS + 1)]
             if current >= target:
                 reach_obs = 0
             elif pace_month > 0:
