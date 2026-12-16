@@ -13,12 +13,58 @@ rate). Dettes : src/loans.plan_curve (capital restant dû théorique par mois).
 
 Invariant : somme(drivers) == net.end − net.prev (les comptes et prêts en
 fx_missing sont exclus des deux côtés).
+
+Variation inexpliquée : l'effet marché est un RÉSIDU (variation − flux −
+change). Quand les données ne permettent pas d'attribuer ce résidu à un
+mouvement de prix, il est sorti de `market` et porté par le moteur
+`unexplained` (l'invariant reste vrai) :
+  - no_start      : première valorisation du compte dans le mois, sans
+                    valeur au début du mois — solde initial non saisi ;
+  - no_valuation  : opérations saisies dans le mois mais aucune
+                    valorisation datée du mois — la valeur n'a pas suivi ;
+  - non_market    : compte sans prix de marché (comptes, épargne,
+                    crowdfunding) dont le résidu dépasse la tolérance
+                    d'intérêts — opération manquante ou erreur de saisie.
+Un résidu de marché anormalement grand sur un compte coté (`jump`) reste
+dans `market` mais est signalé comme `suspect`.
 """
 
 import calendar
 from datetime import date
 
 from src import fx, loans
+
+
+# Classes sans prix de marché : le résidu ne devrait venir que d'intérêts.
+# Tolérance = max(UNEXPLAINED_MIN_EUR, pct × |valeur début de mois|).
+NON_MARKET_TOL_PCT = {"comptes": 0.5, "epargne": 3.0, "crowdfunding": 2.0}
+UNEXPLAINED_MIN_EUR = 20.0
+# Résidu de marché mensuel jugé suspect (% de la valeur début de mois).
+JUMP_PCT = {"bourse": 15.0, "crypto": 40.0, "metaux": 15.0,
+            "immobilier": 10.0, "divers": 25.0}
+JUMP_DEFAULT_PCT = 25.0
+
+
+def _classify_residual(cls: str, residual: float, v0: float, n0_known: bool,
+                       valued_in_month: bool, has_flows: bool) -> tuple[str | None, str | None]:
+    """(raison « inexpliquée », raison « suspecte ») pour le résidu d'un compte.
+
+    Au plus une des deux est renseignée. `n0_known` : une valorisation existe
+    au plus tard au début du mois ; `valued_in_month` : au moins une
+    valorisation datée du mois."""
+    if abs(residual) < UNEXPLAINED_MIN_EUR:
+        return None, None
+    if not n0_known and valued_in_month:
+        return "no_start", None
+    if has_flows and not valued_in_month:
+        return "no_valuation", None
+    if cls in NON_MARKET_TOL_PCT:
+        tol = max(UNEXPLAINED_MIN_EUR, NON_MARKET_TOL_PCT[cls] / 100 * abs(v0))
+        return ("non_market", None) if abs(residual) > tol else (None, None)
+    lim = JUMP_PCT.get(cls, JUMP_DEFAULT_PCT) / 100 * abs(v0)
+    if v0 and abs(residual) > lim:
+        return None, "jump"
+    return None, None
 
 
 def _month_end(y: int, m: int) -> date:
@@ -83,10 +129,13 @@ def monthly_review(conn, owners: list[str], ym: str, today: date | None = None) 
                 "assets": {"end": 0.0, "prev": 0.0},
                 "debts": {"end": 0.0, "prev": 0.0},
                 "drivers": {"deposits": 0.0, "withdrawals": 0.0, "expenses": 0.0,
-                            "income": 0.0, "market": 0.0, "fx": 0.0, "debt": 0.0},
+                            "income": 0.0, "market": 0.0, "unexplained": 0.0,
+                            "fx": 0.0, "debt": 0.0},
                 "drivers_pct": {k: None for k in
                                 ("deposits", "withdrawals", "expenses", "income",
-                                 "market", "fx", "debt")},
+                                 "market", "unexplained", "fx", "debt")},
+                "unexplained": {"amount": 0.0, "share_pct": None,
+                                "accounts": [], "suspect": []},
                 "accounts": [], "loans": [], "fx_missing": []}
 
     ph = ",".join("?" * len(owners))
@@ -112,7 +161,9 @@ def monthly_review(conn, owners: list[str], ym: str, today: date | None = None) 
     accounts_out: list[dict] = []
     loans_out: list[dict] = []
     tot = {"dep": 0.0, "wd": 0.0, "exp": 0.0, "inc": 0.0,
-           "mkt": 0.0, "fx": 0.0, "debt": 0.0}
+           "mkt": 0.0, "unx": 0.0, "fx": 0.0, "debt": 0.0}
+    unx_out: list[dict] = []
+    suspect_out: list[dict] = []
     assets_end = assets_prev = assets_year = 0.0
     debts_end = debts_prev = debts_year = 0.0
 
@@ -161,6 +212,23 @@ def monthly_review(conn, owners: list[str], ym: str, today: date | None = None) 
         market = dv - dep + wd + exp - inc - fx_eff
         vals = [{"date": vd, "value": vv} for vd, vv in by_acc.get(r["id"], [])
                 if ym01 <= vd <= end_iso]
+        hist = by_acc.get(r["id"], [])
+        n0_known = any(vd <= prev_iso for vd, _ in hist)
+        valued_in_month = any(prev_iso < vd <= end_iso for vd, _ in hist)
+        reason, suspect = _classify_residual(
+            r["asset_class"], market, v0, n0_known, valued_in_month,
+            bool(tx_by_acc.get(r["id"])))
+        unexplained = 0.0
+        if reason:
+            unexplained, market = market, 0.0
+            unx_out.append({"id": r["id"], "name": r["name"],
+                            "cls": r["asset_class"], "reason": reason,
+                            "amount": _r2(unexplained)})
+        elif suspect:
+            suspect_out.append({"id": r["id"], "name": r["name"],
+                                "cls": r["asset_class"], "reason": suspect,
+                                "amount": _r2(market),
+                                "pct": _pct(market, v0)})
         assets_end += v1
         assets_prev += v0
         assets_year += vy
@@ -169,6 +237,7 @@ def monthly_review(conn, owners: list[str], ym: str, today: date | None = None) 
         tot["exp"] += exp
         tot["inc"] += inc
         tot["mkt"] += market
+        tot["unx"] += unexplained
         tot["fx"] += fx_eff
         if any(round(x, 2) for x in (dv, dep, wd, exp, inc, fx_eff)):
             accounts_out.append({
@@ -177,6 +246,8 @@ def monthly_review(conn, owners: list[str], ym: str, today: date | None = None) 
                 "deposits": _r2(dep), "withdrawals": _r2(wd),
                 "expenses": _r2(exp), "income": _r2(inc),
                 "fx": _r2(fx_eff), "market": _r2(market),
+                "unexplained": _r2(unexplained), "reason": reason,
+                "suspect": suspect,
                 "txs": txs, "vals": vals,
             })
 
@@ -217,7 +288,11 @@ def monthly_review(conn, owners: list[str], ym: str, today: date | None = None) 
     net_year = assets_year - debts_year
     drivers = {"deposits": tot["dep"], "withdrawals": -tot["wd"],
                "expenses": -tot["exp"], "income": tot["inc"],
-               "market": tot["mkt"], "fx": tot["fx"], "debt": tot["debt"]}
+               "market": tot["mkt"], "unexplained": tot["unx"],
+               "fx": tot["fx"], "debt": tot["debt"]}
+    moves = sum(abs(v) for v in drivers.values())
+    unx_out.sort(key=lambda x: -abs(x["amount"]))
+    suspect_out.sort(key=lambda x: -abs(x["amount"]))
     return {
         "ym": ym, "prev_ym": prev_ym, "year_ago_ym": year_ago_ym,
         "end": end_iso, "partial": partial,
@@ -231,6 +306,12 @@ def monthly_review(conn, owners: list[str], ym: str, today: date | None = None) 
         "debts": {"end": _r2(debts_end), "prev": _r2(debts_prev)},
         "drivers": {k: _r2(v) for k, v in drivers.items()},
         "drivers_pct": {k: _pct(v, net_prev) for k, v in drivers.items()},
+        # part de la variation que les données ne permettent pas d'attribuer
+        # (share_pct = |inexpliqué| / somme des |moteurs| × 100)
+        "unexplained": {"amount": _r2(tot["unx"]),
+                        "share_pct": (_r2(abs(tot["unx"]) / moves * 100)
+                                      if moves and unx_out else None),
+                        "accounts": unx_out, "suspect": suspect_out},
         "accounts": accounts_out,
         "loans": loans_out,
         "fx_missing": fx_missing,
