@@ -2,6 +2,18 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.021] — 2026-12-16
+
+### Fixed
+
+- **Wealth goals page**: each goal's chart now stays inside its card (it
+  overflowed onto the assumptions text and the next goal); the scenario
+  table headers are right-aligned like their values.
+- **Observed-pace scenario** is now shown when assets have been falling
+  (negative pace, no reach date, curve floored at 0) instead of silently
+  disappearing, and the assumptions line states that the observed pace is
+  computed on 12 months of assets, excluding debts.
+
 ## [2026.12.020] — 2026-12-15
 
 ### Fixed
