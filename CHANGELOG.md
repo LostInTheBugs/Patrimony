@@ -2,6 +2,26 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.025] — 2026-12-16
+
+### Added
+
+- **Target allocation** (new page « Allocation », after Household cash
+  flow): set the desired split of your gross wealth by asset class, leave
+  classes such as the main home or current accounts out of the base, and
+  choose a tolerance band (± 5 points by default). For each class the page
+  shows the current share, the target, the gap in points and in euros and
+  whether it is within the band, overweight or underweight; the overall
+  drift (share of wealth to move to be back on target) and the amount to
+  rebalance; a suggested split of new money that fills underweight classes
+  first without selling anything; and the split and drift over the last
+  24 months (computed with the current target). « Start from current »
+  pre-fills the editor. In the admin's family view the household has its
+  own target, separate from the personal one; an admin viewing a member
+  sees that member's target, read-only. Targets are stored with the
+  member's settings, so export/import and protected vaults include them.
+  API: `GET /api/allocation?family=&member=&invest=`, `PUT /api/allocation`.
+
 ## [2026.12.024] — 2026-12-16
 
 ### Added
