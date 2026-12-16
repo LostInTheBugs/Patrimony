@@ -311,6 +311,7 @@
       <a href="#" id="navRel" class="m-hide" onclick="switchPage('rel')"><span class="e">🩺</span> <span data-i18n="navRel">Fiabilité</span></a>
       <a href="#" id="navGoal" class="m-hide" onclick="switchPage('goal')"><span class="e">🎯</span> <span data-i18n="navGoal">Objectifs</span></a>
       <a href="#" id="navHh" class="m-hide" onclick="switchPage('hh')"><span class="e">💶</span> <span data-i18n="navHh">Flux du foyer</span></a>
+      <a href="#" id="navAl" class="m-hide" onclick="switchPage('al')"><span class="e">🧭</span> <span data-i18n="navAl">Allocation</span></a>
       <a href="#" id="navActifs" onclick="navActifsTap()"><span class="e">💼</span> <span data-i18n="navActifs">Actifs</span></a>
       <a href="#" id="navAct" class="nav-sub m-hide" onclick="switchPage('act')"><span class="e">📈</span> <span data-i18n="navAct">Actions</span></a>
       <a href="#" id="navAv" class="nav-sub m-hide" onclick="switchPage('av')"><span class="e">🛡️</span> <span data-i18n="navAv">Assurance vie</span></a>
@@ -345,6 +346,7 @@
         <button onclick="goPage('rel')"><span class="e">🩺</span> <span data-i18n="navRel">Fiabilité</span></button>
         <button onclick="goPage('goal')"><span class="e">🎯</span> <span data-i18n="navGoal">Objectifs</span></button>
         <button onclick="goPage('hh')"><span class="e">💶</span> <span data-i18n="navHh">Flux du foyer</span></button>
+        <button onclick="goPage('al')"><span class="e">🧭</span> <span data-i18n="navAl">Allocation</span></button>
         <button onclick="goPage('fire')"><span class="e">🔮</span> <span data-i18n="navSim">Simulateurs</span></button>
         <button onclick="goPage('params')"><span class="e">⚙️</span> <span data-i18n="navParams">Paramètres</span></button>
         <div style="height:1px;background:#1c242f;margin:6px 8px"></div>
@@ -521,6 +523,41 @@
         <h3>📋 <span data-i18n="hhLines">Postes prévus</span> <span class="hint" data-i18n="hhLinesHint">moyenne mensuelle sur 12 mois</span></h3>
         <div id="hhLinesWrap" style="overflow-x:auto"><div class="muted">Chargement…</div></div>
         <div class="muted" style="font-size:12px;margin-top:8px" data-i18n="hhHelp">Revenus et dépenses prévus = règles périodiques (page Revenus) ; crédits = échéancier du module Crédits, assurance comprise. Capacité d'épargne = revenus − dépenses − crédits. Taux d'endettement = crédits / revenus. Réalisé = opérations saisies (revenus, dépenses, versements − retraits).</div>
+      </div>
+    </section>
+
+    <!-- ---------- ALLOCATION CIBLE (2026.12.025) ---------- -->
+    <section id="pageAl" class="hidden">
+      <div class="page-title"><h1>🧭 <span data-i18n="alTitle">Allocation cible</span></h1>
+        <button class="btn primary" id="alEditBtn" onclick="alModal()" data-i18n="alEdit">Modifier la cible</button>
+      </div>
+      <div class="cards">
+        <div class="card"><div class="k">🧭 <span data-i18n="alDrift">Dérive globale</span></div><div class="v" id="alKDrift">—</div><div class="s" id="alKDriftSub"></div></div>
+        <div class="card"><div class="k">⚖️ <span data-i18n="alOut">Classes hors tolérance</span></div><div class="v" id="alKOut">—</div><div class="s" id="alKOutSub"></div></div>
+        <div class="card"><div class="k">🧮 <span data-i18n="alBase">Base de calcul</span></div><div class="v" id="alKBase">—</div><div class="s" id="alKBaseSub"></div></div>
+      </div>
+      <div id="alNote"></div>
+      <div class="panel">
+        <h3>📊 <span data-i18n="alTblTitle">Répartition actuelle et cible</span></h3>
+        <div id="alTblWrap" style="overflow-x:auto"><div class="muted">Chargement…</div></div>
+      </div>
+      <div class="chart-row" style="margin-top:14px">
+        <div class="panel">
+          <h3>💶 <span data-i18n="alInvTitle">Placer un nouvel apport</span> <span class="hint" data-i18n="alInvHint">sans rien vendre</span></h3>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+            <input id="alInvAmt" type="number" min="0" step="100" style="width:140px" data-i18n-ph="alInvAmount" placeholder="Montant">
+            <button class="btn" onclick="alInvest()" data-i18n="alInvGo">Répartir</button>
+          </div>
+          <div id="alInvWrap"></div>
+        </div>
+        <div class="panel">
+          <h3>📈 <span data-i18n="alHistTitle">Évolution de la répartition</span> <span class="hint" data-i18n="alHistHint">24 derniers mois — dérive calculée avec la cible actuelle</span></h3>
+          <div class="chartbox" style="height:240px"><canvas id="chAl"></canvas></div>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <h3>📝 <span data-i18n="alAssume">Hypothèses</span></h3>
+        <div id="alAssume" class="muted" style="font-size:12px"></div>
       </div>
     </section>
 
@@ -1138,6 +1175,8 @@ let FAMILY_LIST = [];
 /* ---------------- i18n FR / DE / LU / EN ---------------- */
 const I18N = {
 fr: {
+  // allocation cible (2026.12.025)
+  navAl:'Allocation', alTitle:'Allocation cible', alEdit:'Modifier la cible', alDefine:'Définir ma cible', alDrift:'Dérive globale', alDriftSub:'à arbitrer : {v}', alOut:'Classes hors tolérance', alOutSub:'tolérance ± {b} pt', alBase:'Base de calcul', alBaseSub:'patrimoine brut : {v}', alBaseExcl:'hors {c}', alNoTarget:'Aucune cible définie : voici votre répartition actuelle. Cliquez sur « Définir ma cible » pour fixer la répartition souhaitée par classe et suivre l\'écart.', alMemberNone:'Ce membre n\'a pas défini d\'allocation cible.', alEmpty:'Aucun actif valorisé.', alTblTitle:'Répartition actuelle et cible', alColClass:'Classe', alColValue:'Valeur', alColShare:'Actuel', alColTarget:'Cible', alColGap:'Écart', alColGapEur:'Écart €', alColStatus:'Statut', alStOk:'Dans la tolérance', alStOver:'Surpondéré', alStUnder:'Sous-pondéré', alStExcl:'Exclue', alGapHelp:'Écart = part actuelle − cible (en points). Écart € = valeur actuelle − valeur cible : positif = à alléger, négatif = à renforcer. Dérive globale = somme des écarts / 2, soit la part du patrimoine à déplacer pour revenir exactement à la cible.', alInvTitle:'Placer un nouvel apport', alInvHint:'sans rien vendre', alInvAmount:'Montant', alInvGo:'Répartir', alInvDriftAfter:'Dérive après apport : {p} (aujourd\'hui : {b}).', alInvNone:'Indiquez un montant pour voir la répartition proposée.', alInvNeedTarget:'Définissez d\'abord une cible.', alInvColAmount:'À investir', alInvColAfter:'Part après', alHistTitle:'Évolution de la répartition', alHistHint:'24 derniers mois — dérive calculée avec la cible actuelle', alHistDrift:'Dérive', alAssume:'Hypothèses', alAs1:'Parts calculées sur le patrimoine brut (hors dettes) ; les classes exclues sortent de la base.', alAs2:'Valeurs : dernière valorisation de chaque compte, convertie au taux de change du jour de cette valorisation.', alAs3:'Historique calculé avec la cible actuelle : les cibles passées ne sont pas conservées.', alAs4:'Apport : comble d\'abord les classes sous-pondérées, sans aucune vente. Indicatif, ce n\'est pas un conseil financier.', alMTtl:'Allocation cible', alMTtlFam:'Allocation cible de la famille', alMSub:'Répartition souhaitée en % du patrimoine brut. Une classe exclue sort de la base de calcul (ex. résidence principale, comptes courants).', alMExcl:'exclure', alMSum:'Total : {p}', alMBand:'Tolérance (± points)', alMFromCurrent:'Partir de l\'actuel', alMClear:'Tout effacer', alErrSum:'La somme des cibles doit faire 100 %.', alFamNote:'Vue famille : cible commune du foyer, distincte de votre cible personnelle.', alMemberNote:'Cible définie par ce membre (lecture seule).',
   chartTotal:'Total', lnChTtl:'Capital restant dû', lnChHint:'échéancier théorique — trait clair = total du filtre', lnDoughTtl:'Répartition du restant dû', lnDoughHint:'restants déclarés', estLocChTtl:'Valeur des biens', estLocChHint:'fin de mois — dernières valorisations', estLocDoughTtl:'Répartition par bien', estTcoChTtl:'Coût cumulé par objet', estTcoChHint:'imputations + crédit versé — cohérent avec les cartes', estTcoDoughTtl:'Part du coût à date', cwChTtl:'Évolution de la valeur', cwChHint:'snapshots mensuels (USD)', cwDoughTtl:'Répartition par wallet', cwDoughHint:'dernière valeur', cfChTtl:'Évolution de l’encours', cfChHint:'capital encore dû — reconstruit des opérations (trait clair = total)',
   actChTtl:'Évolution du portefeuille', actChHint:'fin de mois — enveloppes PEA & CTO', actDoughTtl:'Répartition par titre', actDoughOther:'Autres / espèces', avChTtl:'Évolution des contrats', avChHint:'fonds € + unités de compte — fin de mois', avDoughTtl:'Fonds € vs unités de compte', mArea:'Surface (m²)', mPriceM2:'Prix de référence (€/m²)', mImmoHint:'Estimation indicative = surface × prix de référence — proposée, jamais appliquée automatiquement', estResale:'Valeur résiduelle (argus)', estResaleHint:'une estimation par an suffit — mise à jour suggérée au-delà de 12 mois', estResaleDate:'Estimé le', estNetTtl:'Coût net à date', estNetSub:'cash-out {b} − argus {r}', estStale:'⚠️ argus vieux de {n} mois — à réactualiser', estEstTtl:'Estimation indicative', estEstSub:'{a} m² × {p} €/m² de référence', estApply:'Appliquer à la valorisation', estApplyHint:'crée une valorisation manuelle datée du jour',
   estImmoSplit:'crédit {i} · dépenses {u}',
@@ -1348,6 +1387,8 @@ avNote:'Un compte = un contrat. La classe Épargne = fonds €, la classe Bourse
   clsImmo:'Immobilier', clsCrowd:'Crowdfunding', clsCrypto:'Cryptomonnaies', clsMetaux:'Métaux précieux', clsDivers:'Divers'
 },
 en: {
+  // allocation cible (2026.12.025)
+  navAl:'Allocation', alTitle:'Target allocation', alEdit:'Edit target', alDefine:'Set my target', alDrift:'Overall drift', alDriftSub:'to rebalance: {v}', alOut:'Classes out of band', alOutSub:'band ± {b} pp', alBase:'Calculation base', alBaseSub:'gross wealth: {v}', alBaseExcl:'excluding {c}', alNoTarget:'No target yet: here is your current split. Click "Set my target" to choose the desired split per class and track the gap.', alMemberNone:'This member has not set a target allocation.', alEmpty:'No valued asset.', alTblTitle:'Current and target split', alColClass:'Class', alColValue:'Value', alColShare:'Current', alColTarget:'Target', alColGap:'Gap', alColGapEur:'Gap €', alColStatus:'Status', alStOk:'Within band', alStOver:'Overweight', alStUnder:'Underweight', alStExcl:'Excluded', alGapHelp:'Gap = current share − target (percentage points). Gap € = current value − target value: positive = trim, negative = top up. Overall drift = sum of gaps / 2, i.e. the share of wealth to move to get back exactly on target.', alInvTitle:'Invest new money', alInvHint:'without selling anything', alInvAmount:'Amount', alInvGo:'Split', alInvDriftAfter:'Drift after investing: {p} (today: {b}).', alInvNone:'Enter an amount to see the suggested split.', alInvNeedTarget:'Set a target first.', alInvColAmount:'To invest', alInvColAfter:'Share after', alHistTitle:'Allocation over time', alHistHint:'last 24 months — drift computed with the current target', alHistDrift:'Drift', alAssume:'Assumptions', alAs1:'Shares computed on gross wealth (excluding debts); excluded classes leave the base.', alAs2:'Values: each account\'s latest valuation, converted at the exchange rate of that valuation\'s date.', alAs3:'History uses the current target: past targets are not stored.', alAs4:'New money fills underweight classes first, without any sale. Indicative, not financial advice.', alMTtl:'Target allocation', alMTtlFam:'Family target allocation', alMSub:'Desired split as % of gross wealth. An excluded class leaves the calculation base (e.g. main home, current accounts).', alMExcl:'exclude', alMSum:'Total: {p}', alMBand:'Band (± points)', alMFromCurrent:'Start from current', alMClear:'Clear all', alErrSum:'Targets must add up to 100 %.', alFamNote:'Family view: shared household target, separate from your personal target.', alMemberNote:'Target set by this member (read-only).',
   chartTotal:'Total', lnChTtl:'Remaining principal', lnChHint:'theoretical schedule — bold line = filtered total', lnDoughTtl:'Remaining split', lnDoughHint:'declared remaining', estLocChTtl:'Property value', estLocChHint:'month-end — latest valuations', estLocDoughTtl:'Split by property', estTcoChTtl:'Cumulated cost per item', estTcoChHint:'imputed + paid credit — consistent with the cards', estTcoDoughTtl:'Share of cost to date', cwChTtl:'Value over time', cwChHint:'monthly snapshots (USD)', cwDoughTtl:'Split by wallet', cwDoughHint:'latest value', cfChTtl:'Outstanding evolution', cfChHint:'capital still due — rebuilt from operations (bold line = total)',
   actChTtl:'Portfolio value over time', actChHint:'month-end — PEA & CTO wrappers', actDoughTtl:'Allocation by holding', actDoughOther:'Other / cash', avChTtl:'Contracts value over time', avChHint:'euro funds + unit-linked — month-end', avDoughTtl:'Euro funds vs unit-linked', mArea:'Area (m²)', mPriceM2:'Reference price (€/m²)', mImmoHint:'Indicative estimate = area × reference price — proposed, never applied automatically', estResale:'Residual value (argus)', estResaleHint:'once a year is enough — a gentle reminder suggests a refresh after 12 months', estResaleDate:'Estimated on', estNetTtl:'Net cost to date', estNetSub:'cash out {b} − resale {r}', estStale:'⚠️ resale estimate {n} months old — refresh due', estEstTtl:'Indicative estimate', estEstSub:'{a} m² × {p} €/m² reference', estApply:'Apply to valuation', estApplyHint:'creates a manual valuation dated today',
   estImmoSplit:'loan {i} · expenses {u}',
@@ -1558,6 +1599,8 @@ avNote:'One account = one contract. Savings class = funds €, Stocks class = un
   clsImmo:'Real estate', clsCrowd:'Crowdfunding', clsCrypto:'Cryptocurrencies', clsMetaux:'Precious metals', clsDivers:'Other'
 },
 de: {
+  // allocation cible (2026.12.025)
+  navAl:'Allokation', alTitle:'Zielallokation', alEdit:'Ziel bearbeiten', alDefine:'Mein Ziel festlegen', alDrift:'Gesamtabweichung', alDriftSub:'umzuschichten: {v}', alOut:'Klassen außerhalb der Toleranz', alOutSub:'Toleranz ± {b} Pp.', alBase:'Berechnungsbasis', alBaseSub:'Bruttovermögen: {v}', alBaseExcl:'ohne {c}', alNoTarget:'Noch kein Ziel: Hier ist Ihre aktuelle Aufteilung. Klicken Sie auf „Mein Ziel festlegen“, um die gewünschte Aufteilung je Klasse festzulegen und die Abweichung zu verfolgen.', alMemberNone:'Dieses Mitglied hat keine Zielallokation festgelegt.', alEmpty:'Kein bewerteter Vermögenswert.', alTblTitle:'Aktuelle und Zielaufteilung', alColClass:'Klasse', alColValue:'Wert', alColShare:'Aktuell', alColTarget:'Ziel', alColGap:'Abweichung', alColGapEur:'Abweichung €', alColStatus:'Status', alStOk:'In der Toleranz', alStOver:'Übergewichtet', alStUnder:'Untergewichtet', alStExcl:'Ausgeschlossen', alGapHelp:'Abweichung = aktueller Anteil − Ziel (Prozentpunkte). Abweichung € = aktueller Wert − Zielwert: positiv = reduzieren, negativ = aufstocken. Gesamtabweichung = Summe der Abweichungen / 2, also der Anteil des Vermögens, der umgeschichtet werden muss, um genau das Ziel zu erreichen.', alInvTitle:'Neue Einzahlung anlegen', alInvHint:'ohne etwas zu verkaufen', alInvAmount:'Betrag', alInvGo:'Aufteilen', alInvDriftAfter:'Abweichung nach Einzahlung: {p} (heute: {b}).', alInvNone:'Geben Sie einen Betrag ein, um die vorgeschlagene Aufteilung zu sehen.', alInvNeedTarget:'Legen Sie zuerst ein Ziel fest.', alInvColAmount:'Anzulegen', alInvColAfter:'Anteil danach', alHistTitle:'Entwicklung der Aufteilung', alHistHint:'letzte 24 Monate — Abweichung mit dem aktuellen Ziel berechnet', alHistDrift:'Abweichung', alAssume:'Annahmen', alAs1:'Anteile auf Basis des Bruttovermögens (ohne Schulden); ausgeschlossene Klassen fallen aus der Basis.', alAs2:'Werte: letzte Bewertung jedes Kontos, umgerechnet zum Wechselkurs am Tag dieser Bewertung.', alAs3:'Der Verlauf nutzt das aktuelle Ziel: frühere Ziele werden nicht gespeichert.', alAs4:'Eine Einzahlung füllt zuerst untergewichtete Klassen auf, ohne Verkauf. Orientierungswert, keine Finanzberatung.', alMTtl:'Zielallokation', alMTtlFam:'Zielallokation der Familie', alMSub:'Gewünschte Aufteilung in % des Bruttovermögens. Eine ausgeschlossene Klasse fällt aus der Berechnungsbasis (z. B. Hauptwohnsitz, Girokonten).', alMExcl:'ausschließen', alMSum:'Summe: {p}', alMBand:'Toleranz (± Punkte)', alMFromCurrent:'Vom Ist-Stand ausgehen', alMClear:'Alles löschen', alErrSum:'Die Ziele müssen zusammen 100 % ergeben.', alFamNote:'Familienansicht: gemeinsames Haushaltsziel, getrennt von Ihrem persönlichen Ziel.', alMemberNote:'Von diesem Mitglied festgelegtes Ziel (nur Lesen).',
   chartTotal:'Gesamt', lnChTtl:'Ausstehendes Kapital', lnChHint:'theoretischer Plan — helle Linie = Summe der Auswahl', lnDoughTtl:'Verteilung des Restkapitals', lnDoughHint:'deklarierte Restbeträge', estLocChTtl:'Immobilienwert', estLocChHint:'Monatsende — letzte Bewertungen', estLocDoughTtl:'Verteilung nach Objekt', estTcoChTtl:'Kumulierte Kosten je Objekt', estTcoChHint:'Imputationen + gezahltes Darlehen — konsistent mit den Karten', estTcoDoughTtl:'Anteil der Kosten bis heute', cwChTtl:'Wertentwicklung', cwChHint:'monatliche Snapshots (USD)', cwDoughTtl:'Verteilung nach Wallet', cwDoughHint:'letzter Wert', cfChTtl:'Entwicklung des ausstehenden Kapitals', cfChHint:'noch geschuldetes Kapital — aus den Buchungen rekonstruiert (helle Linie = Gesamt)',
   actChTtl:'Entwicklung des Portfolios', actChHint:'Monatsende — PEA- & CTO-Hüllen', actDoughTtl:'Verteilung nach Position', actDoughOther:'Sonstiges / Cash', avChTtl:'Entwicklung der Verträge', avChHint:'Euro-Fonds + Unités de compte — Monatsende', avDoughTtl:'Euro-Fonds vs. Unités de compte', mArea:'Fläche (m²)', mPriceM2:'Referenzpreis (€/m²)', mImmoHint:'Indikative Schätzung = Fläche × Referenzpreis — wird nie automatisch übernommen', estResale:'Restwert (Argus)', estResaleHint:'einmal pro Jahr genügt — nach 12 Monaten wird eine Aktualisierung angeregt', estResaleDate:'Geschätzt am', estNetTtl:'Netto-Gesamtkosten', estNetSub:'Auszahlung {b} − Restwert {r}', estStale:'⚠️ Restwert {n} Monate alt — aktualisieren', estEstTtl:'Indikative Schätzung', estEstSub:'{a} m² × {p} €/m² Referenz', estApply:'Als Bewertung übernehmen', estApplyHint:'erstellt eine manuelle Bewertung von heute',
   estImmoSplit:'Kredit {i} · Ausgaben {u}',
@@ -1767,6 +1810,8 @@ avNote:'Ein Konto = ein Vertrag. Sparklasse = fonds €, Wertpapierklasse = UC. 
   clsImmo:'Immobilien', clsCrowd:'Crowdfunding', clsCrypto:'Kryptowährungen', clsMetaux:'Edelmetalle', clsDivers:'Sonstiges'
 },
 lu: {
+  // allocation cible (2026.12.025)
+  navAl:'Allokatioun', alTitle:'Zil-Allokatioun', alEdit:'Zil änneren', alDefine:'Mäi Zil festleeën', alDrift:'Gesamtofwäichung', alDriftSub:'ëmzeschichten: {v}', alOut:'Klassen ausserhalb vun der Toleranz', alOutSub:'Toleranz ± {b} Pp.', alBase:'Berechnungsbasis', alBaseSub:'Bruttoverméigen: {v}', alBaseExcl:'ouni {c}', alNoTarget:'Nach keen Zil: hei ass Är aktuell Opdeelung. Klickt op „Mäi Zil festleeën“, fir déi gewënschten Opdeelung pro Klass festzeleeën an d\'Ofwäichung ze verfollegen.', alMemberNone:'Dëse Member huet keng Zil-Allokatioun festgeluecht.', alEmpty:'Keen bewäerte Verméigenswäert.', alTblTitle:'Aktuell an Zil-Opdeelung', alColClass:'Klass', alColValue:'Wäert', alColShare:'Aktuell', alColTarget:'Zil', alColGap:'Ofwäichung', alColGapEur:'Ofwäichung €', alColStatus:'Status', alStOk:'An der Toleranz', alStOver:'Iwwergewiicht', alStUnder:'Ënnergewiicht', alStExcl:'Ausgeschloss', alGapHelp:'Ofwäichung = aktuellen Undeel − Zil (Prozentpunkten). Ofwäichung € = aktuelle Wäert − Zilwäert: positiv = reduzéieren, negativ = opstocken. Gesamtofwäichung = Zomm vun den Ofwäichungen / 2, also den Deel vum Verméigen, deen ëmgeschicht muss ginn, fir exakt op d\'Zil ze kommen.', alInvTitle:'Nei Euzuelung uleeën', alInvHint:'ouni eppes ze verkafen', alInvAmount:'Betrag', alInvGo:'Opdeelen', alInvDriftAfter:'Ofwäichung no der Euzuelung: {p} (haut: {b}).', alInvNone:'Gitt e Betrag an, fir déi proposéiert Opdeelung ze gesinn.', alInvNeedTarget:'Leet fir d\'éischt en Zil fest.', alInvColAmount:'Unzeleeën', alInvColAfter:'Undeel duerno', alHistTitle:'Entwécklung vun der Opdeelung', alHistHint:'lescht 24 Méint — Ofwäichung mam aktuellen Zil berechent', alHistDrift:'Ofwäichung', alAssume:'Unahmen', alAs1:'Undeeler op Basis vum Bruttoverméigen (ouni Schold); ausgeschloss Klassen falen aus der Basis.', alAs2:'Wäerter: lescht Bewäertung vun all Kont, ëmgerechent zum Wiesselkurs vum Dag vun där Bewäertung.', alAs3:'De Verlaf benotzt dat aktuellt Zil: fréier Ziler ginn net gespäichert.', alAs4:'Eng Euzuelung fëllt fir d\'éischt ënnergewiichteg Klassen op, ouni Verkaf. Indikativ, keng Finanzberodung.', alMTtl:'Zil-Allokatioun', alMTtlFam:'Zil-Allokatioun vun der Famill', alMSub:'Gewënschten Opdeelung an % vum Bruttoverméigen. Eng ausgeschloss Klass fält aus der Berechnungsbasis (z. B. Haaptwunneng, Girokonten).', alMExcl:'ausschléissen', alMSum:'Total: {p}', alMBand:'Toleranz (± Punkten)', alMFromCurrent:'Vum aktuellen Stand ausgoen', alMClear:'Alles läschen', alErrSum:'D\'Ziler mussen zesummen 100 % ginn.', alFamNote:'Familljevue: gemeinsamt Stotzil, getrennt vun Ärem perséinlechen Zil.', alMemberNote:'Zil vun dësem Member festgeluecht (nëmme liesen).',
   chartTotal:'Total', lnChTtl:'Ausstehend Kapital', lnChHint:'theoretesche Plang — hell Stréch = Total vun der Auswiel', lnDoughTtl:'Opdeelung vum Restkapital', lnDoughHint:'deklaréiert Reschter', estLocChTtl:'Wäert vun den Objeten', estLocChHint:'Enn vum Mount — lescht Bewäertungen', estLocDoughTtl:'Opdeelung no Objet', estTcoChTtl:'Kumuléiert Käschten pro Objet', estTcoChHint:'Imputatiounen + bezuelt Kredit — konsequent mat de Kaarten', estTcoDoughTtl:'Deel vun de Käschten bis haut', cwChTtl:'Entwécklung vum Wäert', cwChHint:'monatlech Snapshots (USD)', cwDoughTtl:'Opdeelung no Wallet', cwDoughHint:'leschte Wäert', cfChTtl:'Entwécklung vum Encours', cfChHint:'Kapital nach ze bezuelen — aus den Operatiounen rekonstituéiert (hell Stréch = Total)',
   actChTtl:'Entwécklung vum Portefeuille', actChHint:'Enn vum Mount — PEA- & CTO-Ëmhüllen', actDoughTtl:'Opdeelung no Positioun', actDoughOther:'Aneres / Cash', avChTtl:'Entwécklung vun de Kontrakter', avChHint:'Euro-Fongen + Unité de compte — Enn vum Mount', avDoughTtl:'Euro-Fongen vs Unité de compte', mArea:'Fläch (m²)', mPriceM2:'Referenzpräis (€/m²)', mImmoHint:'Indikativ Schätzung = Fläch × Referenzpräis — ni ni je automatesch iwwerholl', estResale:'Reschterwäert (Argus)', estResaleHint:'eng Schätzung pro Joer duer — sanft Erënnerung no 12 Méint', estResaleDate:'Geschätzt den', estNetTtl:'Netto-Käschten bis haut', estNetSub:'Cash-Out {b} − Reschterwäert {r}', estStale:'⚠️ Reschterwäert {n} Méint al — aktualiséieren', estEstTtl:'Indikativ Schätzung', estEstSub:'{a} m² × {p} €/m² Referenz', estApply:'Op d’Bewäertung uwenden', estApplyHint:'erstellt eng manuell Bewäertung vun haut',
   estImmoSplit:'Kredit {i} · Ausgaben {u}',
@@ -2074,12 +2119,12 @@ function switchPage(p) {
   if (MEMBER && (p === 'fire' || p === 'params')) p = 'dash';  // hors périmètre vue membre
   CUR_PAGE = p;
   closeSheets();
-  ['dash','ev','rel','goal','hh','actifs','act','av','loan','est','cw','crowd','ops','rev','fire','params'].forEach(x => $('page'+x[0].toUpperCase()+x.slice(1)).classList.toggle('hidden', x!==p));
+  ['dash','ev','rel','goal','hh','al','actifs','act','av','loan','est','cw','crowd','ops','rev','fire','params'].forEach(x => $('page'+x[0].toUpperCase()+x.slice(1)).classList.toggle('hidden', x!==p));
   // highlight : les pages dédiées d'actifs éclairent Actifs ; sur mobile,
   // Évolution/Fiabilité/Objectifs/Simulateurs/Paramètres vivent sous « ⋯ Plus »
   const parent = ({act:'actifs', av:'actifs', loan:'actifs', est:'actifs', cw:'actifs', crowd:'actifs', fire:'sim'})[p] || p;
   const cap = parent[0].toUpperCase() + parent.slice(1);
-  const morePages = {ev:1, rel:1, goal:1, hh:1, sim:1, params:1};
+  const morePages = {ev:1, rel:1, goal:1, hh:1, al:1, sim:1, params:1};
   const isMobile = window.matchMedia('(max-width:900px)').matches;
   document.querySelectorAll('nav a').forEach(a => {
     let on = a.id === 'nav' + cap;
@@ -2092,6 +2137,7 @@ function switchPage(p) {
   if (p==='rel') { loadRel(); }
   if (p==='goal') { goalLoad(); }
   if (p==='hh') { hhLoad(); }
+  if (p==='al') { alLoad(); }
   if (p==='actifs') { loadAccounts(); }
   if (p==='act') { actLoad(); }
   if (p==='av') { avLoad(); }
@@ -2406,7 +2452,8 @@ function toggleDiscret() {
   updateDiscretBtn();
   if (!$('app').classList.contains('hidden')) { loadSummary(); loadHistory(); loadAccounts(); loadBench(); loadRev();
     if (EV) { renderEvAnnual(); renderEvDrivers(); }
-    if (HH && CUR_PAGE === 'hh') hhRender(); }
+    if (HH && CUR_PAGE === 'hh') hhRender();
+    if (AL && CUR_PAGE === 'al') { alRender(); if ($('alInvWrap').querySelector('table')) alInvest(); } }
 }
 function updateDiscretBtn() {
   const lbl = DISCRET ? t('discOn') : t('discOff');
@@ -3918,6 +3965,178 @@ function hhRender() {
   h += '</table>';
   (d.loans_end || []).forEach(x => { h += '<div class="muted" style="font-size:12px;margin-top:6px">🎉 ' + esc(tF('hhLoanEnd', {n: x.name, m: ymLabel(x.end), v: mon(x.monthly)})) + '</div>'; });
   $('hhLinesWrap').innerHTML = h;
+}
+
+/* ---------- allocation cible (2026.12.025) ---------- */
+let AL = null, chAl = null;
+function alQuery(extra) {
+  const q = [];
+  if (FAMILY && !MEMBER) q.push('family=1');
+  if (extra) q.push(extra);
+  return q.length ? '?' + q.join('&') : '';
+}
+async function alLoad() {
+  $('alEditBtn').classList.toggle('hidden', !!MEMBER);
+  try { AL = await api('/api/allocation' + alQuery()); }
+  catch(e) { $('alTblWrap').innerHTML = '<div class="muted">' + esc(e.message || e) + '</div>'; return; }
+  alRender();
+  const amt = parseFloat($('alInvAmt').value);
+  if (amt > 0 && AL.configured) alInvest();
+}
+function alPts(p) { return p == null ? '—' : (p > 0 ? '+' : '') + p.toLocaleString(locale(), {maximumFractionDigits: 1}) + ' pt'; }
+function alPct(p) { return p == null ? '—' : p.toLocaleString(locale(), {maximumFractionDigits: 1}) + ' %'; }
+function alSigned(v) { return v == null ? '—' : DISCRET ? '•••' : (v > 0 ? '+' : '') + fmt(v); }
+function alStatus(s) {
+  const m = {ok: ['pos', '✓ ' + t('alStOk')], over: ['warn', '▲ ' + t('alStOver')], under: ['warn', '▼ ' + t('alStUnder')],
+             excluded: ['muted', t('alStExcl')], untargeted: ['muted', '']}[s] || ['muted', s];
+  return '<span class="' + m[0] + '">' + esc(m[1]) + '</span>';
+}
+function alBar(share, target, color) {
+  if (share == null) return '';
+  const w = Math.max(0, Math.min(100, share));
+  let h = '<div style="position:relative;width:140px;height:9px;background:#1c242f;border-radius:5px;display:inline-block;vertical-align:middle">' +
+    '<div style="width:' + w + '%;height:100%;background:' + esc(color) + ';border-radius:5px"></div>';
+  if (target != null) h += '<div title="' + esc(t('alColTarget')) + '" style="position:absolute;top:-3px;left:calc(' + Math.max(0, Math.min(100, target)) + '% - 1px);width:2px;height:15px;background:#e6edf3"></div>';
+  return h + '</div>';
+}
+function alRender() {
+  const d = AL; if (!d) return;
+  const conf = d.configured;
+  $('alEditBtn').textContent = t(conf ? 'alEdit' : 'alDefine');
+  $('alKDrift').textContent = conf ? alPct(d.drift_pct) : '—';
+  $('alKDrift').className = 'v ' + (!conf ? '' : (d.out_of_band ? 'warn' : 'pos'));
+  $('alKDriftSub').textContent = conf ? tF('alDriftSub', {v: mon(d.to_move)}) : '';
+  const nT = d.classes.filter(c => !c.excluded).length;
+  $('alKOut').textContent = conf ? (d.out_of_band + ' / ' + nT) : '—';
+  $('alKOut').className = 'v ' + (!conf ? '' : (d.out_of_band ? 'warn' : 'pos'));
+  $('alKOutSub').textContent = tF('alOutSub', {b: d.band.toLocaleString(locale())});
+  $('alKBase').textContent = mon(d.base);
+  $('alKBaseSub').textContent = tF('alBaseSub', {v: mon(d.total)}) + ((d.excluded || []).length ? ' · ' + tF('alBaseExcl', {c: d.excluded.map(clsLabel).join(', ')}) : '');
+  // notes
+  let n = '';
+  if (!conf) n += '<div>ℹ️ ' + esc(t(MEMBER ? 'alMemberNone' : 'alNoTarget')) + '</div>';
+  if (d.family) n += '<div class="muted">👨‍👩‍👧‍👦 ' + esc(t('alFamNote')) + '</div>';
+  if (MEMBER && conf) n += '<div class="muted">👁️ ' + esc(t('alMemberNote')) + '</div>';
+  if ((d.fx_missing || []).length) n += '<div class="warn">⚠️ ' + esc(t('rvFxWarn')) + ' ' + d.fx_missing.map(esc).join(', ') + '</div>';
+  $('alNote').innerHTML = n ? '<div class="panel" style="margin-bottom:14px;font-size:13px;display:flex;flex-direction:column;gap:4px">' + n + '</div>' : '';
+  // tableau
+  const th = (x, al) => '<th align="' + (al || 'right') + '" style="padding:4px 6px">' + esc(x) + '</th>';
+  const td = (x, al, cls) => '<td align="' + (al || 'right') + '"' + (cls ? ' class="' + cls + '"' : '') + ' style="padding:6px;border-bottom:1px solid #1c242f">' + x + '</td>';
+  if (!d.classes.length) { $('alTblWrap').innerHTML = '<div class="muted" style="padding:6px 2px">' + esc(t('alEmpty')) + '</div>'; }
+  else {
+    let h = '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr style="color:#8b949e;font-size:11px">' +
+      th(t('alColClass'), 'left') + th(t('alColValue')) + th('', 'left') + th(t('alColShare')) + th(t('alColTarget')) +
+      th(t('alColGap')) + th(t('alColGapEur')) + th(t('alColStatus'), 'left') + '</tr>';
+    d.classes.forEach(c => {
+      const gcls = c.status === 'ok' ? '' : (c.status === 'over' || c.status === 'under') ? 'warn' : '';
+      h += '<tr' + (c.excluded ? ' style="opacity:.6"' : '') + '>' + td(c.emoji + ' ' + esc(clsLabel(c.key)), 'left') + td(mon(c.value)) +
+        td(alBar(c.share_pct, c.target_pct, c.color), 'left') + td(alPct(c.share_pct)) + td(alPct(c.target_pct)) +
+        td(alPts(c.gap_pts), 'right', gcls) + td(alSigned(c.gap_eur), 'right', gcls) + td(alStatus(c.status), 'left') + '</tr>';
+    });
+    h += '</table>';
+    if (conf) h += '<div class="muted" style="font-size:12px;margin-top:8px">' + esc(t('alGapHelp')) + '</div>';
+    $('alTblWrap').innerHTML = h;
+  }
+  // historique
+  if (chAl) chAl.destroy();
+  const hs = d.history || {};
+  const ds = Object.keys(hs.shares || {}).map(k => ({type: 'line', label: clsLabel(k), data: hs.shares[k],
+    borderColor: (d.meta[k] || {}).color, backgroundColor: (d.meta[k] || {}).color + '55', fill: true, stack: 's',
+    tension: .25, pointRadius: 0, borderWidth: 1.5}));
+  if (conf && (hs.drift || []).length) ds.push({type: 'line', label: t('alHistDrift'), data: hs.drift, borderColor: '#e6edf3',
+    borderDash: [5, 4], fill: false, pointRadius: 0, borderWidth: 2, yAxisID: 'y1'});
+  chAl = new Chart($('chAl').getContext('2d'), {data: {labels: (hs.labels || []).map(ymLabel), datasets: ds},
+    options: {maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
+      plugins: {legend: {labels: {color: '#8b949e', font: {size: 10}, boxWidth: 10}},
+        tooltip: {callbacks: {label: c => ' ' + c.dataset.label + ': ' + alPct(c.parsed.y)}}},
+      scales: {x: {grid: {display: false}, ticks: {color: '#8b949e', font: {size: 9}, autoSkip: true, maxTicksLimit: 12, maxRotation: 45}},
+        y: {stacked: true, min: 0, max: 100, grid: {color: '#1c242f'}, ticks: {color: '#8b949e', font: {size: 9}, callback: v => v + ' %'}},
+        y1: {display: conf, position: 'right', min: 0, suggestedMax: Math.max(10, ...((hs.drift || []).filter(x => x != null)), 0) * 2.2, grid: {display: false}, ticks: {color: '#8b949e', font: {size: 9}, callback: v => v + ' pt'}}}}});
+  $('alAssume').innerHTML = ['alAs1', 'alAs2', 'alAs3', 'alAs4'].map(k => '<div>• ' + esc(t(k)) + '</div>').join('');
+  if (!conf) $('alInvWrap').innerHTML = '<div class="muted" style="font-size:12px">' + esc(t('alInvNeedTarget')) + '</div>';
+  else if (!$('alInvWrap').innerHTML) $('alInvWrap').innerHTML = '<div class="muted" style="font-size:12px">' + esc(t('alInvNone')) + '</div>';
+}
+async function alInvest() {
+  const amt = parseFloat($('alInvAmt').value);
+  if (!AL || !AL.configured) return;
+  if (!(amt > 0)) { $('alInvWrap').innerHTML = '<div class="muted" style="font-size:12px">' + esc(t('alInvNone')) + '</div>'; return; }
+  let d;
+  try { d = await api('/api/allocation' + alQuery('invest=' + encodeURIComponent(amt))); }
+  catch(e) { $('alInvWrap').innerHTML = '<div class="neg">' + esc(e.message || e) + '</div>'; return; }
+  const p = d.invest;
+  if (!p || !p.rows.length) { $('alInvWrap').innerHTML = '<div class="muted" style="font-size:12px">' + esc(t('alInvNone')) + '</div>'; return; }
+  const th = (x, al) => '<th align="' + (al || 'right') + '" style="padding:4px 6px">' + esc(x) + '</th>';
+  const td = (x, al) => '<td align="' + (al || 'right') + '" style="padding:6px;border-bottom:1px solid #1c242f">' + x + '</td>';
+  let h = '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr style="color:#8b949e;font-size:11px">' +
+    th(t('alColClass'), 'left') + th(t('alInvColAmount')) + th(t('alInvColAfter')) + th(t('alColTarget')) + '</tr>';
+  p.rows.forEach(r => {
+    h += '<tr>' + td(((d.meta[r.key] || {}).emoji || '') + ' ' + esc(clsLabel(r.key)), 'left') + td(mon(r.amount)) +
+      td(alPct(r.share_after_pct)) + td(alPct(d.targets[r.key])) + '</tr>';
+  });
+  h += '</table><div class="muted" style="font-size:12px;margin-top:6px">' + esc(tF('alInvDriftAfter', {p: alPct(p.drift_after_pct), b: alPct(d.drift_pct)})) + '</div>';
+  $('alInvWrap').innerHTML = h;
+}
+function alModal() {
+  if (MEMBER || !AL) return;
+  const d = AL;
+  const cur = {}; d.classes.forEach(c => { cur[c.key] = c; });
+  const rows = ALL_CLASS_KEYS.map(k => {
+    const c = cur[k] || {};
+    const tv = d.targets[k] != null ? d.targets[k] : '';
+    const ex = (d.excluded || []).indexOf(k) >= 0;
+    return '<tr><td style="padding:4px 6px">' + ((d.meta[k] || {}).emoji || '') + ' ' + esc(clsLabel(k)) + '</td>' +
+      '<td align="right" class="muted" style="padding:4px 6px;font-size:12px">' + (c.share_pct != null ? alPct(c.share_pct) : (c.value ? '' : '—')) + '</td>' +
+      '<td style="padding:4px 6px"><input class="alT" data-k="' + k + '" type="number" min="0" max="100" step="0.5" value="' + esc(String(tv)) + '" style="width:80px" oninput="alSum()"' + (ex ? ' disabled' : '') + '> %</td>' +
+      '<td style="padding:4px 6px;font-size:12px"><label><input type="checkbox" class="alX" data-k="' + k + '"' + (ex ? ' checked' : '') + ' onchange="alExclToggle(this)"> ' + esc(t('alMExcl')) + '</label></td></tr>';
+  }).join('');
+  openModal(
+    '<h2>' + esc(t(d.family ? 'alMTtlFam' : 'alMTtl')) + '</h2>' +
+    '<div class="sub">' + esc(t('alMSub')) + '</div>' +
+    '<div id="alErr" style="color:#f85149;font-size:12px;margin:4px 0;display:none"></div>' +
+    '<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:#8b949e;font-size:11px"><th align="left" style="padding:4px 6px">' + esc(t('alColClass')) + '</th><th align="right" style="padding:4px 6px">' + esc(t('alColShare')) + '</th><th align="left" style="padding:4px 6px">' + esc(t('alColTarget')) + '</th><th></th></tr>' + rows + '</table>' +
+    '<div id="alSumBox" style="margin:8px 6px;font-weight:600"></div>' +
+    '<div class="grid2"><div><label>' + esc(t('alMBand')) + '</label><input id="alBand" type="number" min="0.5" max="50" step="0.5" value="' + esc(String(d.band)) + '" style="width:100%"></div>' +
+    '<div style="display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap"><button class="btn ghost" onclick="alFromCurrent()">' + esc(t('alMFromCurrent')) + '</button><button class="btn ghost" onclick="alClear()">' + esc(t('alMClear')) + '</button></div></div>' +
+    '<div class="modal-actions"><button class="btn ghost" id="alCancel" onclick="closeModal()">' + esc(t('cancel')) + '</button><button class="btn primary" onclick="alSave()">' + esc(t('save')) + '</button></div>', true);
+  alSum();
+}
+function alExclToggle(cb) {
+  const inp = document.querySelector('.alT[data-k="' + cb.dataset.k + '"]');
+  if (inp) { inp.disabled = cb.checked; if (cb.checked) inp.value = ''; }
+  alSum();
+}
+function alSum() {
+  let s = 0; document.querySelectorAll('.alT').forEach(i => { if (!i.disabled) s += parseFloat(i.value) || 0; });
+  s = Math.round(s * 100) / 100;
+  const ok = s === 0 || Math.abs(s - 100) <= 0.05;
+  const box = $('alSumBox');
+  if (box) { box.textContent = tF('alMSum', {p: alPct(s)}); box.className = ok ? 'pos' : 'warn'; }
+  return s;
+}
+function alFromCurrent() {
+  // parts actuelles recalculées sur la base hors classes cochées « exclure », arrondies à 0,5 pt, somme forcée à 100
+  const ex = new Set(Array.from(document.querySelectorAll('.alX:checked')).map(x => x.dataset.k));
+  const vals = {}; let base = 0;
+  AL.classes.forEach(c => { if (!ex.has(c.key)) { vals[c.key] = c.value; base += c.value; } });
+  if (!base) return;
+  const pct = {}; let tot = 0, big = null;
+  Object.keys(vals).forEach(k => { pct[k] = Math.round(vals[k] / base * 200) / 2; tot += pct[k]; if (big == null || vals[k] > vals[big]) big = k; });
+  if (big != null) pct[big] = Math.round((pct[big] + 100 - tot) * 100) / 100;
+  document.querySelectorAll('.alT').forEach(i => { if (!i.disabled) i.value = pct[i.dataset.k] ? String(pct[i.dataset.k]) : ''; });
+  alSum();
+}
+function alClear() { document.querySelectorAll('.alT').forEach(i => { i.value = ''; }); alSum(); }
+async function alSave() {
+  const errBox = $('alErr');
+  const showErr = m => { errBox.textContent = m; errBox.style.display = 'block'; };
+  const s = alSum();
+  if (s !== 0 && Math.abs(s - 100) > 0.05) { showErr(t('alErrSum')); return; }
+  const targets = {};
+  document.querySelectorAll('.alT').forEach(i => { const v = parseFloat(i.value); if (!i.disabled && v > 0) targets[i.dataset.k] = v; });
+  const excluded = Array.from(document.querySelectorAll('.alX:checked')).map(x => x.dataset.k);
+  const body = {family: AL.family ? 1 : 0, targets: targets, excluded: excluded, band: parseFloat($('alBand').value) || 5};
+  try { await api('/api/allocation', {method: 'PUT', body: JSON.stringify(body)}); closeModal(); alLoad(); }
+  catch(e) { showErr(String((e && e.message) || e)); }
 }
 
 /* ---------- revenus ---------- */

@@ -60,6 +60,13 @@ class, multi-year history) is hosted for review:
   ratio, per-member breakdown, loans ending soon and a warning when a
   recurring expense duplicates a loan repayment, exposed via
   `GET /api/household`
+- **Target allocation**: desired split of gross wealth by asset class
+  (classes such as the main home can be left out of the base), gap to the
+  target per class in points and euros with a tolerance band, overall
+  drift, a suggested split of new money that reduces the gaps without
+  selling anything, and the split over the last 24 months; a separate
+  household target in the admin's family view, exposed via
+  `GET/PUT /api/allocation`
 - **Passive income tracking**: recurring rules (monthly/quarterly/yearly/
   custom), 12-month expected-income calendar, actual income chart
 - **Index comparison**: S&P 500, Nasdaq, MSCI World, STOXX 600, CAC 40,
