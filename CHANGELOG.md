@@ -2,6 +2,18 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.023] — 2026-12-16
+
+### Fixed
+
+- **Household cash flow, current month**: recurring income and expenses
+  whose date this month has already passed (salary of the 1st, rent of the
+  5th…) were added again on top of the current bank balance, which already
+  includes them, so the projected balance was overstated. Only occurrences
+  still to come are now counted, as was already the case for loan
+  repayments. The same fix applies to the cash-flow projection on the
+  Income page.
+
 ## [2026.12.022] — 2026-12-16
 
 ### Added

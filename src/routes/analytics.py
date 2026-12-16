@@ -345,7 +345,9 @@ async def evolution(request: Request, months: int = 12, family: int = 0, member:
 async def cashflow(request: Request, months: int = 12, member: str = ""):
     """Projection de trésorerie : règles récurrentes (revenus ET dépenses)
     sur les mois à venir, solde cumulé à partir de la trésorerie réelle
-    (dernière valorisation des comptes de classe « comptes »)."""
+    (dernière valorisation des comptes de classe « comptes »). next_date n'est
+    jamais avancé automatiquement : les échéances déjà passées du mois courant
+    sont dans ce solde et ne sont pas recomptées (2026.12.023)."""
     u = _need(request)
     months = max(3, min(months, 36))
     conn = db()
@@ -381,7 +383,8 @@ async def cashflow(request: Request, months: int = 12, member: str = ""):
         n = 0
         while d.strftime("%Y-%m") <= end_ym and n < 400:
             ym = d.strftime("%Y-%m")
-            if ym in in_m:
+            # échéance passée (aujourd'hui compris) : déjà dans le solde de départ
+            if ym in in_m and d > today:
                 if (r["kind"] or "income") == "expense":
                     out_m[ym] += r["amount"]
                 else:
