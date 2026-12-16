@@ -8,7 +8,8 @@ Vue consolidée des flux d'argent du foyer (soi seul, ou admin + membres
   nette (``deposit`` − ``withdrawal``), convertis en EUR au taux du jour de
   l'opération ;
 - **12 prochains mois prévus** (mois courant inclus) : règles récurrentes de
-  revenus et de dépenses (même calendrier que /api/cashflow) et, si demandé,
+  revenus et de dépenses (même calendrier que /api/cashflow ; les occurrences
+  du mois courant déjà passées sont dans le solde, donc exclues) et, si demandé,
   les mensualités des crédits actifs (échéancier src/loans.amortize + assurance),
   avec le solde de trésorerie projeté depuis les comptes courants (classe
   « comptes ») ;
@@ -48,20 +49,29 @@ def _step(freq: str, months_int) -> int:
     return _FREQ.get(freq, max(1, int(months_int or 1)))
 
 
-def _rule_months(next_date: str, step: int, first_ym: str, last_ym: str) -> list[str]:
-    """Mois (AAAA-MM) d'occurrence d'une règle entre first_ym et last_ym,
-    même pas que /api/cashflow (le jour n'importe pas pour un total mensuel)."""
+def _rule_months(next_date: str, step: int, first_ym: str, last_ym: str,
+                 after: date | None = None) -> list[str]:
+    """Mois (AAAA-MM) d'occurrence d'une règle entre first_ym et last_ym.
+
+    Même calendrier que /api/cashflow (jour de next_date, ramené à 28 au plus
+    puis au dernier jour du mois). `next_date` n'est jamais avancé
+    automatiquement : une occurrence datée au plus tard `after` (aujourd'hui)
+    est déjà passée, donc déjà dans le solde des comptes, et n'est pas
+    comptée une seconde fois."""
     try:
         d = date.fromisoformat((next_date or "")[:10])
     except ValueError:
         return []
-    ym = _ym(d.year, d.month)
+    day0 = min(d.day, 28)
+    y, m = d.year, d.month
     out = []
     n = 0
-    while ym <= last_ym and n < 400:
-        if ym >= first_ym:
-            out.append(ym)
-        ym = _ym_shift(ym, step)
+    while _ym(y, m) <= last_ym and n < 400:
+        occ = date(y, m, min(day0, calendar.monthrange(y, m)[1]))
+        if _ym(y, m) >= first_ym and (after is None or occ > after):
+            out.append(_ym(y, m))
+        m += step
+        y, m = y + (m - 1) // 12, (m - 1) % 12 + 1
         n += 1
     return out
 
@@ -207,7 +217,8 @@ def household_flows(conn, owners: list[str], today: date | None = None,
             miss(a["name"])
             continue
         amt = (r["amount"] or 0.0) / rate
-        yms = _rule_months(r["next_date"], _step(r["freq"], r["months_int"]), fwd[0], fwd[-1])
+        yms = _rule_months(r["next_date"], _step(r["freq"], r["months_int"]), fwd[0], fwd[-1],
+                           after=today)
         kind = "expense" if (r["kind"] or "income") == "expense" else "income"
         bucket = f_exp if kind == "expense" else f_inc
         for ym in yms:
