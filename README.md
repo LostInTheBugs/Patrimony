@@ -38,7 +38,11 @@ class, multi-year history) is hosted for review:
   effects, and debt movement — with comparisons against the previous month
   and the same month last year, a detailed view of the underlying
   transactions, and amounts masked in discreet mode (percentages stay
-  visible)
+  visible). Changes the data cannot attribute (cash accounts moving without
+  a matching operation, operations recorded without an updated value, a
+  first valuation with no starting balance) are shown as an "unexplained
+  change" instead of being absorbed by the market effect, with the
+  accounts to check; unusually large market moves are flagged too
 - **Data reliability**: per-account freshness score weighted by its value —
   stale, missing and manual vs automatic accounts with their last-update
   dates, plus a "to verify" list (missing exchange rates, stale prices,

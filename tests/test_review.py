@@ -1,4 +1,4 @@
-"""BM2 — route /api/review (SPEC-bilan.md §3) : 8 cas.
+"""BM2 — route /api/review (SPEC-bilan.md §3) : 8 cas + variation inexpliquée (9-14).
 
 Dates relatives au mois précédent (M-1) pour éviter le mois partiel courant ;
 un membre dédié par cas (_new_member) pour isoler les données. Modèle
@@ -111,7 +111,7 @@ def _invariant(j):
 def test_1_eur_deposit_market(admin_c):
     """Cas 1 — EUR : valo 1000 fin M-2, dépôt 200 + valo 1250 en M-1."""
     c = _new_member(admin_c, "rev1")
-    acc = _acc(c, "Liveb1")
+    acc = _acc(c, "Liveb1", asset_class="bourse")
     _val(c, acc, 1000, M2_END)
     _tx(c, acc, "deposit", 200, M1 + timedelta(days=5))
     _val(c, acc, 1250, M1_END)
@@ -251,4 +251,94 @@ def test_8_year_ago(admin_c):
     assert j["net"]["year_ago"] == pytest.approx(900)
     assert j["net"]["delta_y"] == pytest.approx(100)
     assert j["net"]["delta_m"] == pytest.approx(0)
+    _invariant(j)
+
+# --- variation inexpliquée (cas 9-14) -------------------------------------
+
+def test_9_non_market_residual_unexplained(admin_c):
+    """Cas 9 — compte courant +800 sans opération saisie : le résidu sort de
+    l'effet marché et devient « inexpliqué » (raison non_market)."""
+    c = _new_member(admin_c, "rev9")
+    acc = _acc(c, "Courant9")
+    _val(c, acc, 1000, M2_END)
+    _val(c, acc, 1800, M1_END)
+    j = _review(c)
+    assert j["drivers"]["market"] == pytest.approx(0)
+    assert j["drivers"]["unexplained"] == pytest.approx(800)
+    u = j["unexplained"]
+    assert u["amount"] == pytest.approx(800)
+    assert u["share_pct"] == pytest.approx(100)
+    assert [(a["id"], a["reason"]) for a in u["accounts"]] == [(acc, "non_market")]
+    assert j["accounts"][0]["reason"] == "non_market"
+    _invariant(j)
+
+
+def test_10_savings_interest_tolerated(admin_c):
+    """Cas 10 — livret +25 sur 10 000 (intérêts, < 3 %) : reste en effet
+    marché, rien d'inexpliqué."""
+    c = _new_member(admin_c, "rev10")
+    acc = _acc(c, "Livret10", asset_class="epargne")
+    _val(c, acc, 10000, M2_END)
+    _val(c, acc, 10025, M1_END)
+    j = _review(c)
+    assert j["drivers"]["market"] == pytest.approx(25)
+    assert j["drivers"]["unexplained"] == 0
+    assert j["unexplained"]["accounts"] == [] and j["unexplained"]["share_pct"] is None
+    _invariant(j)
+
+
+def test_11_no_valuation_in_month(admin_c):
+    """Cas 11 — versement saisi mais valeur non mise à jour : le −500 qui
+    compenserait le versement est inexpliqué (no_valuation), pas du marché."""
+    c = _new_member(admin_c, "rev11")
+    acc = _acc(c, "PEA11", asset_class="bourse")
+    _val(c, acc, 5000, M2_END)
+    _tx(c, acc, "deposit", 500, M1 + timedelta(days=4))
+    j = _review(c)
+    assert j["drivers"]["deposits"] == pytest.approx(500)
+    assert j["drivers"]["market"] == pytest.approx(0)
+    assert j["drivers"]["unexplained"] == pytest.approx(-500)
+    assert j["unexplained"]["accounts"][0]["reason"] == "no_valuation"
+    _invariant(j)
+
+
+def test_12_no_start_value(admin_c):
+    """Cas 12 — première valorisation dans le mois sans versement : solde
+    initial non saisi (no_start)."""
+    c = _new_member(admin_c, "rev12")
+    acc = _acc(c, "CTO12", asset_class="bourse")
+    _val(c, acc, 3000, M1 + timedelta(days=15))
+    j = _review(c)
+    assert j["drivers"]["unexplained"] == pytest.approx(3000)
+    assert j["unexplained"]["accounts"][0]["reason"] == "no_start"
+    _invariant(j)
+
+
+def test_13_market_jump_suspect(admin_c):
+    """Cas 13 — bourse −40 % sans opération : reste dans l'effet marché mais
+    signalé comme suspect (jump)."""
+    c = _new_member(admin_c, "rev13")
+    acc = _acc(c, "PEA13", asset_class="bourse")
+    _val(c, acc, 10000, M2_END)
+    _val(c, acc, 6000, M1_END)
+    j = _review(c)
+    assert j["drivers"]["market"] == pytest.approx(-4000)
+    assert j["drivers"]["unexplained"] == 0
+    s = j["unexplained"]["suspect"]
+    assert len(s) == 1 and s[0]["reason"] == "jump" and s[0]["pct"] == pytest.approx(-40)
+    _invariant(j)
+
+
+def test_14_explained_flows_not_flagged(admin_c):
+    """Cas 14 — compte courant dont la variation est entièrement expliquée
+    par un revenu et une dépense saisis : rien d'inexpliqué."""
+    c = _new_member(admin_c, "rev14")
+    acc = _acc(c, "Courant14")
+    _val(c, acc, 2000, M2_END)
+    _tx(c, acc, "income", 2500, M1 + timedelta(days=1))
+    _tx(c, acc, "expense", 1200, M1 + timedelta(days=8))
+    _val(c, acc, 3300, M1_END)
+    j = _review(c)
+    assert j["drivers"]["unexplained"] == 0
+    assert j["unexplained"]["accounts"] == [] and j["unexplained"]["suspect"] == []
     _invariant(j)
