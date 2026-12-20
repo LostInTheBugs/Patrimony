@@ -2,6 +2,37 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.029] — 2026-12-20
+
+### Added
+
+- **Anomalies dashboard** (new page « Anomalies », after Reliability): one
+  list, sorted by severity (important / to check / info), of everything
+  that looks wrong in the data and the wealth, each with a hint on what to
+  do and a link to the page that fixes it. Reuses the existing analyses —
+  Reliability (missing, outdated or future-dated valuations, missing or
+  outdated exchange rates, outdated prices, automatic account with no
+  source, jump of more than 50 % between two valuations), the monthly
+  review (unexplained change and unusual market effect, previous and
+  current month; a new account's first valuation is not flagged unless its
+  opening date is earlier), Planned vs actual over 3 months (missing
+  planned payments, rules whose amount drifted, unplanned expenses above
+  €1,000), Fees (high fees on investment accounts, stocks or savings
+  accounts with no fees entered) and Allocation (class outside its band) —
+  and adds new checks: frozen value on a stocks, crypto or precious metals
+  account (3 identical valuations over 30 days or more), duplicate
+  operations over 2 years (same account, day, type and amount; imported
+  operations with different source IDs are not duplicates), conflicting
+  valuations on the same day, active accounts with the same name, negative
+  value on an asset other than a current account (overdraft shown as
+  info), operations dated more than 7 days in the future, closed account
+  whose last value is not zero, loan whose outstanding balance exceeds the
+  amount borrowed. « C'est normal » hides an anomaly for the user (new
+  table `anomaly_ignores`, included in export/import, protected vaults and
+  member deletion); a new occurrence shows up again. A failing check does
+  not hide the others. Family view and member view (read-only) supported.
+  API: `GET /api/anomalies?ignored=`, `POST /api/anomalies/ignore`.
+
 ## [2026.12.028] — 2026-12-20
 
 ### Added

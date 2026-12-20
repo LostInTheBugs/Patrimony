@@ -94,6 +94,18 @@ class, multi-year history) is hosted for review:
   long-term impact: growth lost over 10, 20 or 30 years with compounding,
   and what you would keep if your percentage fees were cut to 0.5 %;
   exposed via `GET /api/fees` and `PUT /api/fees/accounts/{id}`
+- **Anomalies dashboard**: one list, most serious first, of everything that
+  looks wrong in the data and in the wealth — missing, outdated or
+  future-dated valuations, outdated exchange rates and prices, frozen values
+  on listed accounts, unexplained changes in the monthly review, suspicious
+  jumps, duplicate operations, conflicting valuations and accounts with the
+  same name, negative values, future-dated operations, closed accounts not
+  emptied, loans above the amount borrowed, missing planned payments, rules
+  to adjust, large unplanned expenses, high or unknown fees and allocation
+  out of its band — each with what to do and a link to the page that fixes
+  it; an anomaly can be marked as normal (kept in export/import and
+  protected vaults); exposed via `GET /api/anomalies` and
+  `POST /api/anomalies/ignore`
 - **Passive income tracking**: recurring rules (monthly/quarterly/yearly/
   custom), 12-month expected-income calendar, actual income chart
 - **Index comparison**: S&P 500, Nasdaq, MSCI World, STOXX 600, CAC 40,
