@@ -2,6 +2,33 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.026] — 2026-12-20
+
+### Added
+
+- **Big life events simulation** (new page « Événements », after Target
+  allocation): build a "what if" scenario from up to 10 events — property
+  purchase (price, down payment, notary fees, loan rate and term, running
+  costs, rent that stops), birth (initial costs, monthly cost, parental
+  leave), job loss (income lost, benefits, duration, severance),
+  inheritance (net of tax, as cash or real estate), retirement (salary
+  that stops, pension, change in expenses) or any other one-off or
+  monthly change — and compare it month by month with the current
+  trajectory. The page shows the net worth gap at the chosen horizon (5 to
+  40 years, also in today's euros), the financial independence date with
+  and without (and the delay), the lowest point of financial savings and
+  the first month in the red, the peak debt ratio with a warning above
+  35 %, the monthly savings capacity, the effect of each event (loan
+  amount, instalment and end date, down payment larger than current cash)
+  and the effect on each tracked goal with a target date. The starting
+  point comes from your data (latest valuations, declared loans,
+  recurring rules or, without rules, the last 12 months recorded, FIRE
+  settings) and every assumption can be overridden. Scenarios can be
+  saved; they are included in export/import, protected vaults and member
+  deletion. Family view and member view supported (member view cannot
+  save). API: `GET /api/events/simulate?s=`, `GET/POST
+  /api/events/scenarios`, `PUT/DELETE /api/events/scenarios/{id}`.
+
 ## [2026.12.025] — 2026-12-16
 
 ### Added
