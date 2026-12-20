@@ -67,6 +67,17 @@ class, multi-year history) is hosted for review:
   selling anything, and the split over the last 24 months; a separate
   household target in the admin's family view, exposed via
   `GET/PUT /api/allocation`
+- **Big life events simulation**: "what if" scenarios built from up to 10
+  events (property purchase with its loan, birth, job loss, inheritance,
+  retirement, any other one-off or monthly change), compared month by
+  month with the current trajectory: net worth gap at the horizon (also in
+  today's euros), financial independence date, lowest point of financial
+  savings and first month in the red, peak debt ratio, monthly savings
+  capacity, the effect of each event and on each tracked goal; starts from
+  your real data (assets, loans, recurring rules) with every assumption
+  editable; scenarios can be saved (included in export/import and
+  protected vaults), exposed via `GET /api/events/simulate` and
+  `/api/events/scenarios`
 - **Passive income tracking**: recurring rules (monthly/quarterly/yearly/
   custom), 12-month expected-income calendar, actual income chart
 - **Index comparison**: S&P 500, Nasdaq, MSCI World, STOXX 600, CAC 40,

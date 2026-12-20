@@ -348,6 +348,8 @@ def init_vault(main: sqlite3.Connection, username: str, salt: str, wrapped: str,
     copy_rows(main, mem, "tco_imputations", "owner=?", (username,))
     # module Objectifs (v2026.12.008) : objectifs liés (owner scopé)
     copy_rows(main, mem, "goals", "owner=?", (username,))
+    # simulations d'événements (2026.12.026) : scénarios enregistrés
+    copy_rows(main, mem, "event_scenarios", "owner=?", (username,))
     # module Crypto (v2026.09.050) : wallets + transferts + séries + scans
     copy_rows(main, mem, "cw_wallets", "owner=?", (username,))
     copy_rows(main, mem, "cw_transfers", "owner=?", (username,))
