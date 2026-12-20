@@ -312,6 +312,7 @@
       <a href="#" id="navGoal" class="m-hide" onclick="switchPage('goal')"><span class="e">🎯</span> <span data-i18n="navGoal">Objectifs</span></a>
       <a href="#" id="navHh" class="m-hide" onclick="switchPage('hh')"><span class="e">💶</span> <span data-i18n="navHh">Flux du foyer</span></a>
       <a href="#" id="navAl" class="m-hide" onclick="switchPage('al')"><span class="e">🧭</span> <span data-i18n="navAl">Allocation</span></a>
+      <a href="#" id="navEvt" class="m-hide" onclick="switchPage('evt')"><span class="e">🎲</span> <span data-i18n="navEvt">Événements</span></a>
       <a href="#" id="navActifs" onclick="navActifsTap()"><span class="e">💼</span> <span data-i18n="navActifs">Actifs</span></a>
       <a href="#" id="navAct" class="nav-sub m-hide" onclick="switchPage('act')"><span class="e">📈</span> <span data-i18n="navAct">Actions</span></a>
       <a href="#" id="navAv" class="nav-sub m-hide" onclick="switchPage('av')"><span class="e">🛡️</span> <span data-i18n="navAv">Assurance vie</span></a>
@@ -347,6 +348,7 @@
         <button onclick="goPage('goal')"><span class="e">🎯</span> <span data-i18n="navGoal">Objectifs</span></button>
         <button onclick="goPage('hh')"><span class="e">💶</span> <span data-i18n="navHh">Flux du foyer</span></button>
         <button onclick="goPage('al')"><span class="e">🧭</span> <span data-i18n="navAl">Allocation</span></button>
+        <button onclick="goPage('evt')"><span class="e">🎲</span> <span data-i18n="navEvt">Événements</span></button>
         <button onclick="goPage('fire')"><span class="e">🔮</span> <span data-i18n="navSim">Simulateurs</span></button>
         <button onclick="goPage('params')"><span class="e">⚙️</span> <span data-i18n="navParams">Paramètres</span></button>
         <div style="height:1px;background:#1c242f;margin:6px 8px"></div>
@@ -558,6 +560,62 @@
       <div class="panel" style="margin-top:14px">
         <h3>📝 <span data-i18n="alAssume">Hypothèses</span></h3>
         <div id="alAssume" class="muted" style="font-size:12px"></div>
+      </div>
+    </section>
+
+    <!-- ---------- SIMULATIONS DE GRANDS ÉVÉNEMENTS (2026.12.026) ---------- -->
+    <section id="pageEvt" class="hidden">
+      <div class="page-title"><h1>🎲 <span data-i18n="evtTitle">Simulation de grands événements</span></h1>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <select id="evtSel" onchange="evtPick()" style="max-width:220px"></select>
+          <button class="btn" id="evtSaveBtn" onclick="evtSaveModal()" data-i18n="evtSave">Enregistrer</button>
+          <button class="btn ghost" id="evtDelBtn" onclick="evtDelete()" data-i18n="evtDel">Supprimer</button>
+        </div>
+      </div>
+      <div id="evtNote"></div>
+      <div class="panel">
+        <h3>🧾 <span data-i18n="evtStart">Point de départ</span> <span class="hint" data-i18n="evtStartHint">vos données actuelles, modifiables</span></h3>
+        <div class="cards" style="margin-bottom:10px">
+          <div class="card"><div class="k">🏛️ <span data-i18n="evtNet">Patrimoine net</span></div><div class="v" id="evtKNet">—</div><div class="s" id="evtKNetSub"></div></div>
+          <div class="card"><div class="k">🐖 <span data-i18n="evtFlows">Capacité d'épargne / mois</span></div><div class="v" id="evtKFlow">—</div><div class="s" id="evtKFlowSub"></div></div>
+        </div>
+        <div class="muted" id="evtSrc" style="font-size:12px;margin-bottom:8px"></div>
+        <div class="evt-hyp" id="evtHyp"></div>
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <h3>🗓️ <span data-i18n="evtEvents">Événements du scénario</span> <span class="hint" data-i18n="evtEventsHint">montants en euros d'aujourd'hui</span></h3>
+        <div id="evtList"></div>
+        <div id="evtAddBar" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px"></div>
+      </div>
+      <div class="cards" style="margin-top:14px">
+        <div class="card"><div class="k">🏛️ <span id="evtKEndLbl" data-i18n="evtKEnd">Patrimoine net à l'horizon</span></div><div class="v" id="evtKEnd">—</div><div class="s" id="evtKEndSub"></div></div>
+        <div class="card"><div class="k">🔥 <span data-i18n="evtKFire">Indépendance financière</span></div><div class="v" id="evtKFire">—</div><div class="s" id="evtKFireSub"></div></div>
+        <div class="card"><div class="k">🛟 <span data-i18n="evtKMin">Point bas de l'épargne financière</span></div><div class="v" id="evtKMin">—</div><div class="s" id="evtKMinSub"></div></div>
+        <div class="card"><div class="k">💳 <span data-i18n="evtKDebt">Taux d'endettement max</span></div><div class="v" id="evtKDebt">—</div><div class="s" id="evtKDebtSub"></div></div>
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <h3 style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>📈 <span data-i18n="evtChTitle">Patrimoine net avec et sans le scénario</span></span>
+          <label class="muted" style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:400;cursor:pointer"><input type="checkbox" id="evtReal" onchange="evtRender()"> <span data-i18n="evtChReal">en euros d'aujourd'hui</span></label></h3>
+        <div class="chartbox" style="height:300px"><canvas id="chEvt"></canvas></div>
+        <div class="muted" id="evtChNote" style="font-size:12px;margin-top:6px"></div>
+      </div>
+      <div class="chart-row" style="margin-top:14px">
+        <div class="panel">
+          <h3>🐖 <span data-i18n="evtFlowTitle">Capacité d'épargne mensuelle</span> <span class="hint" data-i18n="evtFlowHint">revenus − dépenses − crédits</span></h3>
+          <div class="chartbox" style="height:240px"><canvas id="chEvtFlow"></canvas></div>
+        </div>
+        <div class="panel">
+          <h3>🧩 <span data-i18n="evtImpTitle">Effet de chaque événement</span></h3>
+          <div id="evtImpWrap" style="overflow-x:auto"></div>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <h3>🎯 <span data-i18n="evtGoalsTitle">Effet sur vos objectifs</span></h3>
+        <div id="evtGoalsWrap" style="overflow-x:auto"></div>
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <h3>📝 <span data-i18n="evtAssume">Hypothèses</span></h3>
+        <div id="evtAssume" class="muted" style="font-size:12px"></div>
       </div>
     </section>
 
@@ -1175,6 +1233,8 @@ let FAMILY_LIST = [];
 /* ---------------- i18n FR / DE / LU / EN ---------------- */
 const I18N = {
 fr: {
+  // simulations de grands événements (2026.12.026)
+  evtOneOff:'ponctuel : {v}', navEvt:'Événements', evtTitle:'Simulation de grands événements', evtSave:'Enregistrer', evtDel:'Supprimer', evtNew:'Nouveau scénario', evtUnsaved:'Scénario non enregistré', evtSaveTtl:'Enregistrer le scénario', evtName:'Nom du scénario', evtSaveNew:'Enregistrer comme nouveau', evtErrName:'Donnez un nom au scénario.', evtDelAsk:'Supprimer le scénario « {n} » ?', evtStart:'Point de départ', evtStartHint:'vos données actuelles, modifiables', evtNet:'Patrimoine net', evtNetSub:'financier {f} · immobilier {p} · dettes {d}', evtFlows:'Capacité d\'épargne / mois', evtFlowsSub:'revenus {i} − dépenses {e} − crédits {l}', evtSrcRules:'Revenus et dépenses d\'après vos règles récurrentes (page Revenus).', evtSrcActual:'Aucune règle récurrente : revenus et dépenses = moyenne des 12 derniers mois réalisés.', evtSrcNone:'Aucune règle récurrente ni opération : saisissez vos revenus et dépenses mensuels ci-dessous.', evtSrcOverridden:'Certaines valeurs sont saisies à la main.', evtHypIncome:'Revenus / mois', evtHypExpenses:'Dépenses / mois (hors crédits)', evtHypReturn:'Rendement financier (%/an)', evtHypInfl:'Inflation (%/an)', evtHypProp:'Revalorisation immobilière (%/an)', evtHypSwr:'Taux de retrait FIRE (%)', evtHorizon:'Horizon', evtYears:'{n} ans', evtHypReset:'Revenir à mes données', evtHypHint:'Laissez une case vide pour utiliser vos données (valeur grisée).', evtEvents:'Événements du scénario', evtEventsHint:'montants en euros d\'aujourd\'hui', evtAdd:'Ajouter :', evtMax:'10 événements au plus.', evtNone:'Ajoutez un ou plusieurs événements pour voir leur effet sur votre patrimoine.', evtEdit:'Modifier', evtRemove:'Retirer', evtAddOne:'Ajouter', evtPerMonth:'/mois', evtUnitYr:'ans', evtUnitMo:'mois', evtErrDate:'Choisissez un mois.', evtErrRequired:'Remplissez les champs marqués *.', evtT_property:'Achat immobilier', evtT_birth:'Naissance', evtT_job_loss:'Perte d\'emploi', evtT_inheritance:'Héritage', evtT_retirement:'Retraite', evtT_custom:'Autre événement', evtH_property:'Le bien entre dans votre patrimoine immobilier. Crédit = prix + frais − apport, remboursé à mensualité constante dès le mois suivant ; les charges remplacent le loyer.', evtH_birth:'Repère : un enfant coûte en moyenne 500 à 700 € par mois selon son âge.', evtH_job_loss:'Le revenu perdu, moins l\'allocation, manque chaque mois pendant la durée choisie, puis revient.', evtH_inheritance:'Montant net des droits, ajouté le mois choisi à votre épargne ou à votre immobilier.', evtH_retirement:'Le salaire s\'arrête et la pension commence, jusqu\'à la fin de la simulation.', evtH_custom:'Par exemple une voiture, des travaux, une prime ou une année sabbatique.', evtF_start:'Mois', evtF_label:'Libellé (facultatif)', evtF_price:'Prix du bien', evtF_down_payment:'Apport personnel', evtF_fees_pct:'Frais de notaire et de garantie', evtF_rate_pct:'Taux du crédit, assurance comprise', evtF_years:'Durée du crédit', evtF_charges_month:'Charges (taxe foncière, copropriété, entretien)', evtF_rent_saved_month:'Loyer actuel qui disparaît', evtF_one_off:'Dépenses de départ (équipement…)', evtF_monthly_cost:'Coût de l\'enfant', evtF_birth_years:'Pendant', evtF_leave_months:'Congé parental', evtF_leave_income_loss_month:'Revenu perdu pendant le congé', evtF_income_loss_month:'Revenu net perdu', evtF_months:'Durée', evtF_benefits_month:'Allocation chômage', evtF_severance:'Indemnité de départ', evtF_amount:'Montant hérité', evtF_tax:'Droits de succession', evtF_kind:'Nature', evtKindCash:'Argent ou placements', evtKindProperty:'Bien immobilier', evtF_retirement_income_loss_month:'Salaire qui s\'arrête', evtF_pension_month:'Pension de retraite', evtF_expense_change_month:'Variation des dépenses (négatif = baisse)', evtF_custom_amount:'Montant ponctuel (+ rentrée, − dépense)', evtF_monthly:'Variation mensuelle (+ revenu, − dépense)', evtF_custom_months:'Pendant (0 = jusqu\'à la fin)', evtSumProperty:'{p}, apport {d}, crédit à {r} % sur {y} ans', evtSumBirth:'{c} pendant {y} ans', evtSumJob:'{l} pendant {n} mois', evtSumRetire:'salaire −{s}, pension +{p}', evtKEnd:'Écart de patrimoine net dans {n} ans', evtKEndSub:'sans : {b} · avec : {s}', evtKEndReal:'{v} en euros d\'aujourd\'hui', evtKEndNoEv:'patrimoine net prévu sans événement', evtKFire:'Indépendance financière', evtKFireSub:'sans : {b} · avec : {s}', evtKFireSwr:'épargne financière ≥ dépenses annuelles / {p} %', evtFireDelay:'{n} mois plus tard', evtFireEarly:'{n} mois plus tôt', evtFireSame:'inchangée', evtFireNever:'non atteinte en 50 ans', evtFireLost:'n\'est plus atteinte', evtFireAge:'{d} ({a} ans)', evtKMin:'Point bas de l\'épargne financière', evtKMinSub:'en {d}', evtKShort:'⚠️ épargne négative dès {d} : il faudra emprunter ou vendre', evtKDebt:'Taux d\'endettement max', evtKDebtSub:'en {d} — les banques s\'arrêtent en général à 35 %', evtKDebtNone:'aucun crédit', evtChTitle:'Patrimoine net avec et sans le scénario', evtChReal:'en euros d\'aujourd\'hui', evtSerBase:'Sans le scénario', evtSerScen:'Avec le scénario', evtSerFinBase:'Épargne financière sans', evtSerFinScen:'Épargne financière avec', evtFlowTitle:'Capacité d\'épargne mensuelle', evtFlowHint:'revenus − dépenses − crédits', evtImpTitle:'Effet de chaque événement', evtColEvent:'Événement', evtColDate:'Mois', evtColFlow:'Effet / mois', evtColDetail:'Détail', evtFlowHelp:'Effet / mois = variation de la capacité d\'épargne le premier mois complet de l\'événement.', evtLoanDetail:'Crédit de {a} sur {y} ans à {r} % : {p} par mois jusqu\'en {e}', evtLoanCost:'prix {pr} · apport {d} · frais {f}', evtDebtRatio:'endettement {p}', evtW_debt_ratio:'Mensualités au-delà de 35 % des revenus : un tel crédit est souvent refusé.', evtW_down_payment_cash:'L\'apport dépasse vos liquidités actuelles (comptes et livrets) : il faudra vendre des placements.', evtW_down_payment_fin:'L\'apport dépasse votre épargne financière prévue à cette date.', evtW_after_horizon:'Au-delà de l\'horizon affiché : l\'effet n\'apparaît que sur l\'indépendance financière et les objectifs.', evtGoalsTitle:'Effet sur vos objectifs', evtGoalsNone:'Aucun objectif suivi avec une date cible.', evtColGoal:'Objectif', evtColTarget:'Cible', evtColBase:'Prévu sans', evtColScen:'Prévu avec', evtColDelta:'Écart', evtMeasure_net:'patrimoine net', evtMeasure_gross:'patrimoine brut', evtMeasure_prop:'immobilier', evtMeasure_fin:'épargne financière', evtGoalHelp:'Prévu sans = projection de la page Objectifs à la date cible. Prévu avec = la même, plus l\'écart que le scénario crée à cette date sur ce que suit l\'objectif.', evtAssume:'Hypothèses', evtAs0:'Rendement financier {r} par an, inflation {i}, revalorisation immobilière {g}, taux de retrait {w}.', evtAs1:'Calcul mois par mois. L\'épargne financière (tout sauf l\'immobilier) rapporte le rendement choisi, sans rendement quand elle est négative ; l\'immobilier se revalorise au taux choisi.', evtAs2:'Revenus, dépenses et montants des événements sont en euros d\'aujourd\'hui, indexés sur l\'inflation jusqu\'à leur date ; une mensualité de crédit reste fixe.', evtAs3:'Crédits en cours : restant dû déclaré, amorti à mensualité constante, assurance comprise.', evtAs4:'Indépendance financière : premier mois où l\'épargne financière couvre 12 × (dépenses − pensions) / taux de retrait.', evtAs5:'Pas d\'impôt sur les revenus ou les plus-values, ni de hausse des salaires au-delà de l\'inflation. Indicatif, ce n\'est pas un conseil financier.', evtFamNote:'Vue famille : patrimoine et flux de tout le foyer.', evtMemberNote:'Vue d\'un membre : simulation possible, enregistrement désactivé.',
   // allocation cible (2026.12.025)
   navAl:'Allocation', alTitle:'Allocation cible', alEdit:'Modifier la cible', alDefine:'Définir ma cible', alDrift:'Dérive globale', alDriftSub:'à arbitrer : {v}', alOut:'Classes hors tolérance', alOutSub:'tolérance ± {b} pt', alBase:'Base de calcul', alBaseSub:'patrimoine brut : {v}', alBaseExcl:'hors {c}', alNoTarget:'Aucune cible définie : voici votre répartition actuelle. Cliquez sur « Définir ma cible » pour fixer la répartition souhaitée par classe et suivre l\'écart.', alMemberNone:'Ce membre n\'a pas défini d\'allocation cible.', alEmpty:'Aucun actif valorisé.', alTblTitle:'Répartition actuelle et cible', alColClass:'Classe', alColValue:'Valeur', alColShare:'Actuel', alColTarget:'Cible', alColGap:'Écart', alColGapEur:'Écart €', alColStatus:'Statut', alStOk:'Dans la tolérance', alStOver:'Surpondéré', alStUnder:'Sous-pondéré', alStExcl:'Exclue', alGapHelp:'Écart = part actuelle − cible (en points). Écart € = valeur actuelle − valeur cible : positif = à alléger, négatif = à renforcer. Dérive globale = somme des écarts / 2, soit la part du patrimoine à déplacer pour revenir exactement à la cible.', alInvTitle:'Placer un nouvel apport', alInvHint:'sans rien vendre', alInvAmount:'Montant', alInvGo:'Répartir', alInvDriftAfter:'Dérive après apport : {p} (aujourd\'hui : {b}).', alInvNone:'Indiquez un montant pour voir la répartition proposée.', alInvNeedTarget:'Définissez d\'abord une cible.', alInvColAmount:'À investir', alInvColAfter:'Part après', alHistTitle:'Évolution de la répartition', alHistHint:'24 derniers mois — dérive calculée avec la cible actuelle', alHistDrift:'Dérive', alAssume:'Hypothèses', alAs1:'Parts calculées sur le patrimoine brut (hors dettes) ; les classes exclues sortent de la base.', alAs2:'Valeurs : dernière valorisation de chaque compte, convertie au taux de change du jour de cette valorisation.', alAs3:'Historique calculé avec la cible actuelle : les cibles passées ne sont pas conservées.', alAs4:'Apport : comble d\'abord les classes sous-pondérées, sans aucune vente. Indicatif, ce n\'est pas un conseil financier.', alMTtl:'Allocation cible', alMTtlFam:'Allocation cible de la famille', alMSub:'Répartition souhaitée en % du patrimoine brut. Une classe exclue sort de la base de calcul (ex. résidence principale, comptes courants).', alMExcl:'exclure', alMSum:'Total : {p}', alMBand:'Tolérance (± points)', alMFromCurrent:'Partir de l\'actuel', alMClear:'Tout effacer', alErrSum:'La somme des cibles doit faire 100 %.', alFamNote:'Vue famille : cible commune du foyer, distincte de votre cible personnelle.', alMemberNote:'Cible définie par ce membre (lecture seule).',
   chartTotal:'Total', lnChTtl:'Capital restant dû', lnChHint:'échéancier théorique — trait clair = total du filtre', lnDoughTtl:'Répartition du restant dû', lnDoughHint:'restants déclarés', estLocChTtl:'Valeur des biens', estLocChHint:'fin de mois — dernières valorisations', estLocDoughTtl:'Répartition par bien', estTcoChTtl:'Coût cumulé par objet', estTcoChHint:'imputations + crédit versé — cohérent avec les cartes', estTcoDoughTtl:'Part du coût à date', cwChTtl:'Évolution de la valeur', cwChHint:'snapshots mensuels (USD)', cwDoughTtl:'Répartition par wallet', cwDoughHint:'dernière valeur', cfChTtl:'Évolution de l’encours', cfChHint:'capital encore dû — reconstruit des opérations (trait clair = total)',
@@ -1387,6 +1447,8 @@ avNote:'Un compte = un contrat. La classe Épargne = fonds €, la classe Bourse
   clsImmo:'Immobilier', clsCrowd:'Crowdfunding', clsCrypto:'Cryptomonnaies', clsMetaux:'Métaux précieux', clsDivers:'Divers'
 },
 en: {
+  // simulations de grands événements (2026.12.026)
+  evtOneOff:'one-off: {v}', navEvt:'Life events', evtTitle:'Big life events simulation', evtSave:'Save', evtDel:'Delete', evtNew:'New scenario', evtUnsaved:'Unsaved scenario', evtSaveTtl:'Save scenario', evtName:'Scenario name', evtSaveNew:'Save as new', evtErrName:'Give the scenario a name.', evtDelAsk:'Delete the scenario « {n} »?', evtStart:'Starting point', evtStartHint:'your current data, editable', evtNet:'Net worth', evtNetSub:'financial {f} · real estate {p} · debts {d}', evtFlows:'Monthly savings capacity', evtFlowsSub:'income {i} − expenses {e} − loans {l}', evtSrcRules:'Income and expenses from your recurring rules (Income page).', evtSrcActual:'No recurring rule: income and expenses = average of the last 12 months recorded.', evtSrcNone:'No recurring rule or operation: enter your monthly income and expenses below.', evtSrcOverridden:'Some values are entered by hand.', evtHypIncome:'Income / month', evtHypExpenses:'Expenses / month (excl. loans)', evtHypReturn:'Investment return (%/yr)', evtHypInfl:'Inflation (%/yr)', evtHypProp:'Property price growth (%/yr)', evtHypSwr:'FIRE withdrawal rate (%)', evtHorizon:'Horizon', evtYears:'{n} years', evtHypReset:'Back to my data', evtHypHint:'Leave a box empty to use your data (greyed value).', evtEvents:'Scenario events', evtEventsHint:'amounts in today\'s euros', evtAdd:'Add:', evtMax:'10 events at most.', evtNone:'Add one or more events to see their effect on your wealth.', evtEdit:'Edit', evtRemove:'Remove', evtAddOne:'Add', evtPerMonth:'/month', evtUnitYr:'years', evtUnitMo:'months', evtErrDate:'Pick a month.', evtErrRequired:'Fill in the fields marked *.', evtT_property:'Property purchase', evtT_birth:'Birth', evtT_job_loss:'Job loss', evtT_inheritance:'Inheritance', evtT_retirement:'Retirement', evtT_custom:'Other event', evtH_property:'The property joins your real estate. Loan = price + fees − down payment, repaid in fixed instalments from the next month; running costs replace the rent.', evtH_birth:'Rule of thumb: a child costs on average €500 to €700 a month depending on age.', evtH_job_loss:'The lost income, minus benefits, is missing every month for the chosen period, then comes back.', evtH_inheritance:'Amount net of inheritance tax, added in the chosen month to your savings or your real estate.', evtH_retirement:'The salary stops and the pension starts, until the end of the simulation.', evtH_custom:'For example a car, renovation work, a bonus or a sabbatical year.', evtF_start:'Month', evtF_label:'Label (optional)', evtF_price:'Property price', evtF_down_payment:'Down payment', evtF_fees_pct:'Notary and guarantee fees', evtF_rate_pct:'Loan rate, insurance included', evtF_years:'Loan term', evtF_charges_month:'Running costs (property tax, service charges, upkeep)', evtF_rent_saved_month:'Current rent that stops', evtF_one_off:'Initial costs (equipment…)', evtF_monthly_cost:'Cost of the child', evtF_birth_years:'For', evtF_leave_months:'Parental leave', evtF_leave_income_loss_month:'Income lost during the leave', evtF_income_loss_month:'Net income lost', evtF_months:'Duration', evtF_benefits_month:'Unemployment benefits', evtF_severance:'Severance pay', evtF_amount:'Amount inherited', evtF_tax:'Inheritance tax', evtF_kind:'Kind', evtKindCash:'Cash or investments', evtKindProperty:'Real estate', evtF_retirement_income_loss_month:'Salary that stops', evtF_pension_month:'Retirement pension', evtF_expense_change_month:'Change in expenses (negative = lower)', evtF_custom_amount:'One-off amount (+ inflow, − expense)', evtF_monthly:'Monthly change (+ income, − expense)', evtF_custom_months:'For (0 = until the end)', evtSumProperty:'{p}, down payment {d}, loan at {r} % over {y} years', evtSumBirth:'{c} for {y} years', evtSumJob:'{l} for {n} months', evtSumRetire:'salary −{s}, pension +{p}', evtKEnd:'Net worth gap in {n} years', evtKEndSub:'without: {b} · with: {s}', evtKEndReal:'{v} in today\'s euros', evtKEndNoEv:'projected net worth without any event', evtKFire:'Financial independence', evtKFireSub:'without: {b} · with: {s}', evtKFireSwr:'financial savings ≥ annual expenses / {p} %', evtFireDelay:'{n} months later', evtFireEarly:'{n} months earlier', evtFireSame:'unchanged', evtFireNever:'not reached in 50 years', evtFireLost:'no longer reached', evtFireAge:'{d} (age {a})', evtKMin:'Lowest financial savings', evtKMinSub:'in {d}', evtKShort:'⚠️ savings negative from {d}: you would need to borrow or sell', evtKDebt:'Peak debt ratio', evtKDebtSub:'in {d} — banks usually stop at 35 %', evtKDebtNone:'no loan', evtChTitle:'Net worth with and without the scenario', evtChReal:'in today\'s euros', evtSerBase:'Without the scenario', evtSerScen:'With the scenario', evtSerFinBase:'Financial savings without', evtSerFinScen:'Financial savings with', evtFlowTitle:'Monthly savings capacity', evtFlowHint:'income − expenses − loans', evtImpTitle:'Effect of each event', evtColEvent:'Event', evtColDate:'Month', evtColFlow:'Effect / month', evtColDetail:'Detail', evtFlowHelp:'Effect / month = change in savings capacity in the event\'s first full month.', evtLoanDetail:'Loan of {a} over {y} years at {r} %: {p} a month until {e}', evtLoanCost:'price {pr} · down payment {d} · fees {f}', evtDebtRatio:'debt ratio {p}', evtW_debt_ratio:'Instalments above 35 % of income: such a loan is often refused.', evtW_down_payment_cash:'The down payment exceeds your current cash (current and savings accounts): investments would have to be sold.', evtW_down_payment_fin:'The down payment exceeds your projected financial savings at that date.', evtW_after_horizon:'Beyond the displayed horizon: the effect only shows on financial independence and goals.', evtGoalsTitle:'Effect on your goals', evtGoalsNone:'No tracked goal with a target date.', evtColGoal:'Goal', evtColTarget:'Target', evtColBase:'Projected without', evtColScen:'Projected with', evtColDelta:'Gap', evtMeasure_net:'net worth', evtMeasure_gross:'gross wealth', evtMeasure_prop:'real estate', evtMeasure_fin:'financial savings', evtGoalHelp:'Projected without = the Goals page projection at the target date. Projected with = the same, plus the gap the scenario creates at that date on what the goal tracks.', evtAssume:'Assumptions', evtAs0:'Investment return {r} a year, inflation {i}, property price growth {g}, withdrawal rate {w}.', evtAs1:'Month-by-month calculation. Financial savings (everything except real estate) earn the chosen return, none while negative; real estate grows at the chosen rate.', evtAs2:'Income, expenses and event amounts are in today\'s euros, indexed on inflation up to their date; a loan instalment stays fixed.', evtAs3:'Current loans: declared outstanding balance, repaid in fixed instalments, insurance included.', evtAs4:'Financial independence: first month when financial savings cover 12 × (expenses − pensions) / withdrawal rate.', evtAs5:'No income or capital gains tax, no salary growth above inflation. Indicative, not financial advice.', evtFamNote:'Family view: wealth and flows of the whole household.', evtMemberNote:'Member view: you can simulate, saving is disabled.',
   // allocation cible (2026.12.025)
   navAl:'Allocation', alTitle:'Target allocation', alEdit:'Edit target', alDefine:'Set my target', alDrift:'Overall drift', alDriftSub:'to rebalance: {v}', alOut:'Classes out of band', alOutSub:'band ± {b} pp', alBase:'Calculation base', alBaseSub:'gross wealth: {v}', alBaseExcl:'excluding {c}', alNoTarget:'No target yet: here is your current split. Click "Set my target" to choose the desired split per class and track the gap.', alMemberNone:'This member has not set a target allocation.', alEmpty:'No valued asset.', alTblTitle:'Current and target split', alColClass:'Class', alColValue:'Value', alColShare:'Current', alColTarget:'Target', alColGap:'Gap', alColGapEur:'Gap €', alColStatus:'Status', alStOk:'Within band', alStOver:'Overweight', alStUnder:'Underweight', alStExcl:'Excluded', alGapHelp:'Gap = current share − target (percentage points). Gap € = current value − target value: positive = trim, negative = top up. Overall drift = sum of gaps / 2, i.e. the share of wealth to move to get back exactly on target.', alInvTitle:'Invest new money', alInvHint:'without selling anything', alInvAmount:'Amount', alInvGo:'Split', alInvDriftAfter:'Drift after investing: {p} (today: {b}).', alInvNone:'Enter an amount to see the suggested split.', alInvNeedTarget:'Set a target first.', alInvColAmount:'To invest', alInvColAfter:'Share after', alHistTitle:'Allocation over time', alHistHint:'last 24 months — drift computed with the current target', alHistDrift:'Drift', alAssume:'Assumptions', alAs1:'Shares computed on gross wealth (excluding debts); excluded classes leave the base.', alAs2:'Values: each account\'s latest valuation, converted at the exchange rate of that valuation\'s date.', alAs3:'History uses the current target: past targets are not stored.', alAs4:'New money fills underweight classes first, without any sale. Indicative, not financial advice.', alMTtl:'Target allocation', alMTtlFam:'Family target allocation', alMSub:'Desired split as % of gross wealth. An excluded class leaves the calculation base (e.g. main home, current accounts).', alMExcl:'exclude', alMSum:'Total: {p}', alMBand:'Band (± points)', alMFromCurrent:'Start from current', alMClear:'Clear all', alErrSum:'Targets must add up to 100 %.', alFamNote:'Family view: shared household target, separate from your personal target.', alMemberNote:'Target set by this member (read-only).',
   chartTotal:'Total', lnChTtl:'Remaining principal', lnChHint:'theoretical schedule — bold line = filtered total', lnDoughTtl:'Remaining split', lnDoughHint:'declared remaining', estLocChTtl:'Property value', estLocChHint:'month-end — latest valuations', estLocDoughTtl:'Split by property', estTcoChTtl:'Cumulated cost per item', estTcoChHint:'imputed + paid credit — consistent with the cards', estTcoDoughTtl:'Share of cost to date', cwChTtl:'Value over time', cwChHint:'monthly snapshots (USD)', cwDoughTtl:'Split by wallet', cwDoughHint:'latest value', cfChTtl:'Outstanding evolution', cfChHint:'capital still due — rebuilt from operations (bold line = total)',
@@ -1599,6 +1661,8 @@ avNote:'One account = one contract. Savings class = funds €, Stocks class = un
   clsImmo:'Real estate', clsCrowd:'Crowdfunding', clsCrypto:'Cryptocurrencies', clsMetaux:'Precious metals', clsDivers:'Other'
 },
 de: {
+  // simulations de grands événements (2026.12.026)
+  evtOneOff:'einmalig: {v}', navEvt:'Lebensereignisse', evtTitle:'Simulation großer Lebensereignisse', evtSave:'Speichern', evtDel:'Löschen', evtNew:'Neues Szenario', evtUnsaved:'Nicht gespeichertes Szenario', evtSaveTtl:'Szenario speichern', evtName:'Name des Szenarios', evtSaveNew:'Als neu speichern', evtErrName:'Geben Sie dem Szenario einen Namen.', evtDelAsk:'Szenario „{n}“ löschen?', evtStart:'Ausgangslage', evtStartHint:'Ihre aktuellen Daten, änderbar', evtNet:'Nettovermögen', evtNetSub:'Finanzvermögen {f} · Immobilien {p} · Schulden {d}', evtFlows:'Monatliche Sparfähigkeit', evtFlowsSub:'Einnahmen {i} − Ausgaben {e} − Kredite {l}', evtSrcRules:'Einnahmen und Ausgaben aus Ihren wiederkehrenden Regeln (Seite Einnahmen).', evtSrcActual:'Keine wiederkehrende Regel: Einnahmen und Ausgaben = Durchschnitt der letzten 12 erfassten Monate.', evtSrcNone:'Keine wiederkehrende Regel und keine Buchung: Geben Sie unten Ihre monatlichen Einnahmen und Ausgaben ein.', evtSrcOverridden:'Einige Werte sind manuell eingegeben.', evtHypIncome:'Einnahmen / Monat', evtHypExpenses:'Ausgaben / Monat (ohne Kredite)', evtHypReturn:'Rendite Finanzvermögen (%/Jahr)', evtHypInfl:'Inflation (%/Jahr)', evtHypProp:'Wertsteigerung Immobilien (%/Jahr)', evtHypSwr:'FIRE-Entnahmerate (%)', evtHorizon:'Horizont', evtYears:'{n} Jahre', evtHypReset:'Zurück zu meinen Daten', evtHypHint:'Lassen Sie ein Feld leer, um Ihre Daten zu verwenden (grauer Wert).', evtEvents:'Ereignisse des Szenarios', evtEventsHint:'Beträge in heutigen Euro', evtAdd:'Hinzufügen:', evtMax:'Höchstens 10 Ereignisse.', evtNone:'Fügen Sie ein oder mehrere Ereignisse hinzu, um ihre Wirkung auf Ihr Vermögen zu sehen.', evtEdit:'Bearbeiten', evtRemove:'Entfernen', evtAddOne:'Hinzufügen', evtPerMonth:'/Monat', evtUnitYr:'Jahre', evtUnitMo:'Monate', evtErrDate:'Wählen Sie einen Monat.', evtErrRequired:'Füllen Sie die mit * markierten Felder aus.', evtT_property:'Immobilienkauf', evtT_birth:'Geburt', evtT_job_loss:'Jobverlust', evtT_inheritance:'Erbschaft', evtT_retirement:'Ruhestand', evtT_custom:'Anderes Ereignis', evtH_property:'Die Immobilie kommt zu Ihrem Immobilienvermögen. Kredit = Preis + Nebenkosten − Eigenkapital, ab dem Folgemonat mit fester Rate getilgt; die laufenden Kosten ersetzen die Miete.', evtH_birth:'Richtwert: Ein Kind kostet je nach Alter durchschnittlich 500 bis 700 € im Monat.', evtH_job_loss:'Das verlorene Einkommen abzüglich Arbeitslosengeld fehlt jeden Monat während der gewählten Dauer und kommt danach zurück.', evtH_inheritance:'Betrag nach Erbschaftsteuer, im gewählten Monat Ihrem Finanz- oder Immobilienvermögen zugerechnet.', evtH_retirement:'Das Gehalt endet und die Rente beginnt, bis zum Ende der Simulation.', evtH_custom:'Zum Beispiel ein Auto, Renovierungsarbeiten, eine Prämie oder ein Sabbatjahr.', evtF_start:'Monat', evtF_label:'Bezeichnung (optional)', evtF_price:'Kaufpreis', evtF_down_payment:'Eigenkapital', evtF_fees_pct:'Notar- und Sicherheitskosten', evtF_rate_pct:'Kreditzins inkl. Versicherung', evtF_years:'Kreditlaufzeit', evtF_charges_month:'Laufende Kosten (Grundsteuer, Hausgeld, Instandhaltung)', evtF_rent_saved_month:'Aktuelle Miete, die entfällt', evtF_one_off:'Anfangskosten (Ausstattung…)', evtF_monthly_cost:'Kosten des Kindes', evtF_birth_years:'Während', evtF_leave_months:'Elternzeit', evtF_leave_income_loss_month:'Einkommensverlust während der Elternzeit', evtF_income_loss_month:'Verlorenes Nettoeinkommen', evtF_months:'Dauer', evtF_benefits_month:'Arbeitslosengeld', evtF_severance:'Abfindung', evtF_amount:'Geerbter Betrag', evtF_tax:'Erbschaftsteuer', evtF_kind:'Art', evtKindCash:'Geld oder Anlagen', evtKindProperty:'Immobilie', evtF_retirement_income_loss_month:'Gehalt, das endet', evtF_pension_month:'Rente', evtF_expense_change_month:'Änderung der Ausgaben (negativ = weniger)', evtF_custom_amount:'Einmalbetrag (+ Zufluss, − Ausgabe)', evtF_monthly:'Monatliche Änderung (+ Einnahme, − Ausgabe)', evtF_custom_months:'Während (0 = bis zum Ende)', evtSumProperty:'{p}, Eigenkapital {d}, Kredit zu {r} % über {y} Jahre', evtSumBirth:'{c} während {y} Jahren', evtSumJob:'{l} während {n} Monaten', evtSumRetire:'Gehalt −{s}, Rente +{p}', evtKEnd:'Unterschied im Nettovermögen in {n} Jahren', evtKEndSub:'ohne: {b} · mit: {s}', evtKEndReal:'{v} in heutigen Euro', evtKEndNoEv:'erwartetes Nettovermögen ohne Ereignis', evtKFire:'Finanzielle Unabhängigkeit', evtKFireSub:'ohne: {b} · mit: {s}', evtKFireSwr:'Finanzvermögen ≥ Jahresausgaben / {p} %', evtFireDelay:'{n} Monate später', evtFireEarly:'{n} Monate früher', evtFireSame:'unverändert', evtFireNever:'in 50 Jahren nicht erreicht', evtFireLost:'wird nicht mehr erreicht', evtFireAge:'{d} ({a} Jahre)', evtKMin:'Tiefpunkt des Finanzvermögens', evtKMinSub:'im {d}', evtKShort:'⚠️ Finanzvermögen negativ ab {d}: Kredit oder Verkauf nötig', evtKDebt:'Maximale Schuldenquote', evtKDebtSub:'im {d} — Banken hören meist bei 35 % auf', evtKDebtNone:'kein Kredit', evtChTitle:'Nettovermögen mit und ohne Szenario', evtChReal:'in heutigen Euro', evtSerBase:'Ohne Szenario', evtSerScen:'Mit Szenario', evtSerFinBase:'Finanzvermögen ohne', evtSerFinScen:'Finanzvermögen mit', evtFlowTitle:'Monatliche Sparfähigkeit', evtFlowHint:'Einnahmen − Ausgaben − Kredite', evtImpTitle:'Wirkung jedes Ereignisses', evtColEvent:'Ereignis', evtColDate:'Monat', evtColFlow:'Wirkung / Monat', evtColDetail:'Detail', evtFlowHelp:'Wirkung / Monat = Änderung der Sparfähigkeit im ersten vollen Monat des Ereignisses.', evtLoanDetail:'Kredit über {a} auf {y} Jahre zu {r} %: {p} pro Monat bis {e}', evtLoanCost:'Preis {pr} · Eigenkapital {d} · Nebenkosten {f}', evtDebtRatio:'Schuldenquote {p}', evtW_debt_ratio:'Raten über 35 % des Einkommens: Ein solcher Kredit wird oft abgelehnt.', evtW_down_payment_cash:'Das Eigenkapital übersteigt Ihre aktuelle Liquidität (Giro- und Sparkonten): Anlagen müssten verkauft werden.', evtW_down_payment_fin:'Das Eigenkapital übersteigt Ihr erwartetes Finanzvermögen zu diesem Zeitpunkt.', evtW_after_horizon:'Nach dem angezeigten Horizont: Die Wirkung zeigt sich nur bei der finanziellen Unabhängigkeit und den Zielen.', evtGoalsTitle:'Wirkung auf Ihre Ziele', evtGoalsNone:'Kein verfolgtes Ziel mit Zieldatum.', evtColGoal:'Ziel', evtColTarget:'Zielwert', evtColBase:'Erwartet ohne', evtColScen:'Erwartet mit', evtColDelta:'Unterschied', evtMeasure_net:'Nettovermögen', evtMeasure_gross:'Bruttovermögen', evtMeasure_prop:'Immobilien', evtMeasure_fin:'Finanzvermögen', evtGoalHelp:'Erwartet ohne = Projektion der Seite Ziele zum Zieldatum. Erwartet mit = dieselbe plus der Unterschied, den das Szenario zu diesem Datum bei der vom Ziel verfolgten Größe erzeugt.', evtAssume:'Annahmen', evtAs0:'Rendite {r} pro Jahr, Inflation {i}, Wertsteigerung Immobilien {g}, Entnahmerate {w}.', evtAs1:'Berechnung Monat für Monat. Das Finanzvermögen (alles außer Immobilien) erzielt die gewählte Rendite, keine solange es negativ ist; Immobilien steigen mit dem gewählten Satz.', evtAs2:'Einnahmen, Ausgaben und Ereignisbeträge sind in heutigen Euro, bis zu ihrem Datum an die Inflation angepasst; eine Kreditrate bleibt fest.', evtAs3:'Laufende Kredite: angegebene Restschuld, mit fester Rate inkl. Versicherung getilgt.', evtAs4:'Finanzielle Unabhängigkeit: erster Monat, in dem das Finanzvermögen 12 × (Ausgaben − Renten) / Entnahmerate deckt.', evtAs5:'Keine Einkommen- oder Kapitalertragsteuer, keine Gehaltssteigerung über die Inflation hinaus. Orientierungswert, keine Finanzberatung.', evtFamNote:'Familienansicht: Vermögen und Geldflüsse des ganzen Haushalts.', evtMemberNote:'Ansicht eines Mitglieds: Simulation möglich, Speichern deaktiviert.',
   // allocation cible (2026.12.025)
   navAl:'Allokation', alTitle:'Zielallokation', alEdit:'Ziel bearbeiten', alDefine:'Mein Ziel festlegen', alDrift:'Gesamtabweichung', alDriftSub:'umzuschichten: {v}', alOut:'Klassen außerhalb der Toleranz', alOutSub:'Toleranz ± {b} Pp.', alBase:'Berechnungsbasis', alBaseSub:'Bruttovermögen: {v}', alBaseExcl:'ohne {c}', alNoTarget:'Noch kein Ziel: Hier ist Ihre aktuelle Aufteilung. Klicken Sie auf „Mein Ziel festlegen“, um die gewünschte Aufteilung je Klasse festzulegen und die Abweichung zu verfolgen.', alMemberNone:'Dieses Mitglied hat keine Zielallokation festgelegt.', alEmpty:'Kein bewerteter Vermögenswert.', alTblTitle:'Aktuelle und Zielaufteilung', alColClass:'Klasse', alColValue:'Wert', alColShare:'Aktuell', alColTarget:'Ziel', alColGap:'Abweichung', alColGapEur:'Abweichung €', alColStatus:'Status', alStOk:'In der Toleranz', alStOver:'Übergewichtet', alStUnder:'Untergewichtet', alStExcl:'Ausgeschlossen', alGapHelp:'Abweichung = aktueller Anteil − Ziel (Prozentpunkte). Abweichung € = aktueller Wert − Zielwert: positiv = reduzieren, negativ = aufstocken. Gesamtabweichung = Summe der Abweichungen / 2, also der Anteil des Vermögens, der umgeschichtet werden muss, um genau das Ziel zu erreichen.', alInvTitle:'Neue Einzahlung anlegen', alInvHint:'ohne etwas zu verkaufen', alInvAmount:'Betrag', alInvGo:'Aufteilen', alInvDriftAfter:'Abweichung nach Einzahlung: {p} (heute: {b}).', alInvNone:'Geben Sie einen Betrag ein, um die vorgeschlagene Aufteilung zu sehen.', alInvNeedTarget:'Legen Sie zuerst ein Ziel fest.', alInvColAmount:'Anzulegen', alInvColAfter:'Anteil danach', alHistTitle:'Entwicklung der Aufteilung', alHistHint:'letzte 24 Monate — Abweichung mit dem aktuellen Ziel berechnet', alHistDrift:'Abweichung', alAssume:'Annahmen', alAs1:'Anteile auf Basis des Bruttovermögens (ohne Schulden); ausgeschlossene Klassen fallen aus der Basis.', alAs2:'Werte: letzte Bewertung jedes Kontos, umgerechnet zum Wechselkurs am Tag dieser Bewertung.', alAs3:'Der Verlauf nutzt das aktuelle Ziel: frühere Ziele werden nicht gespeichert.', alAs4:'Eine Einzahlung füllt zuerst untergewichtete Klassen auf, ohne Verkauf. Orientierungswert, keine Finanzberatung.', alMTtl:'Zielallokation', alMTtlFam:'Zielallokation der Familie', alMSub:'Gewünschte Aufteilung in % des Bruttovermögens. Eine ausgeschlossene Klasse fällt aus der Berechnungsbasis (z. B. Hauptwohnsitz, Girokonten).', alMExcl:'ausschließen', alMSum:'Summe: {p}', alMBand:'Toleranz (± Punkte)', alMFromCurrent:'Vom Ist-Stand ausgehen', alMClear:'Alles löschen', alErrSum:'Die Ziele müssen zusammen 100 % ergeben.', alFamNote:'Familienansicht: gemeinsames Haushaltsziel, getrennt von Ihrem persönlichen Ziel.', alMemberNote:'Von diesem Mitglied festgelegtes Ziel (nur Lesen).',
   chartTotal:'Gesamt', lnChTtl:'Ausstehendes Kapital', lnChHint:'theoretischer Plan — helle Linie = Summe der Auswahl', lnDoughTtl:'Verteilung des Restkapitals', lnDoughHint:'deklarierte Restbeträge', estLocChTtl:'Immobilienwert', estLocChHint:'Monatsende — letzte Bewertungen', estLocDoughTtl:'Verteilung nach Objekt', estTcoChTtl:'Kumulierte Kosten je Objekt', estTcoChHint:'Imputationen + gezahltes Darlehen — konsistent mit den Karten', estTcoDoughTtl:'Anteil der Kosten bis heute', cwChTtl:'Wertentwicklung', cwChHint:'monatliche Snapshots (USD)', cwDoughTtl:'Verteilung nach Wallet', cwDoughHint:'letzter Wert', cfChTtl:'Entwicklung des ausstehenden Kapitals', cfChHint:'noch geschuldetes Kapital — aus den Buchungen rekonstruiert (helle Linie = Gesamt)',
@@ -1810,6 +1874,8 @@ avNote:'Ein Konto = ein Vertrag. Sparklasse = fonds €, Wertpapierklasse = UC. 
   clsImmo:'Immobilien', clsCrowd:'Crowdfunding', clsCrypto:'Kryptowährungen', clsMetaux:'Edelmetalle', clsDivers:'Sonstiges'
 },
 lu: {
+  // simulations de grands événements (2026.12.026)
+  evtOneOff:'eemoleg: {v}', navEvt:'Liewensevenementer', evtTitle:'Simulatioun vu grousse Liewensevenementer', evtSave:'Späicheren', evtDel:'Läschen', evtNew:'Neit Szenario', evtUnsaved:'Net gespäichert Szenario', evtSaveTtl:'Szenario späicheren', evtName:'Numm vum Szenario', evtSaveNew:'Als nei späicheren', evtErrName:'Gitt dem Szenario en Numm.', evtDelAsk:'Szenario „{n}“ läschen?', evtStart:'Ausgangslag', evtStartHint:'Är aktuell Donnéeën, ännerbar', evtNet:'Nettoverméigen', evtNetSub:'Finanzverméigen {f} · Immobilien {p} · Scholden {d}', evtFlows:'Monatlech Spuermoossen', evtFlowsSub:'Akommes {i} − Ausgaben {e} − Kreditter {l}', evtSrcRules:'Akommes an Ausgaben no Äre widderhuelende Reegelen (Säit Akommes).', evtSrcActual:'Keng widderhuelend Reegel: Akommes an Ausgaben = Duerchschnëtt vun de leschten 12 erfaasste Méint.', evtSrcNone:'Keng widderhuelend Reegel a keng Operatioun: gitt hei ënnendrënner Äert monatlecht Akommes an Är Ausgaben an.', evtSrcOverridden:'Verschidde Wäerter si manuell agi.', evtHypIncome:'Akommes / Mount', evtHypExpenses:'Ausgaben / Mount (ouni Kreditter)', evtHypReturn:'Rendement Finanzverméigen (%/Joer)', evtHypInfl:'Inflatioun (%/Joer)', evtHypProp:'Wäertsteigerung Immobilien (%/Joer)', evtHypSwr:'FIRE-Entnahmetaux (%)', evtHorizon:'Horizont', evtYears:'{n} Joer', evtHypReset:'Zréck op meng Donnéeën', evtHypHint:'Loosst e Feld eidel, fir Är Donnéeën ze benotzen (groe Wäert).', evtEvents:'Evenementer vum Szenario', evtEventsHint:'Beträg an Euro vun haut', evtAdd:'Bäisetzen:', evtMax:'Héchstens 10 Evenementer.', evtNone:'Setzt een oder méi Evenementer bäi, fir hiren Effekt op Äert Verméigen ze gesinn.', evtEdit:'Änneren', evtRemove:'Ewechhuelen', evtAddOne:'Bäisetzen', evtPerMonth:'/Mount', evtUnitYr:'Joer', evtUnitMo:'Méint', evtErrDate:'Wielt e Mount.', evtErrRequired:'Fëllt d\'Felder mat * aus.', evtT_property:'Immobiliekaf', evtT_birth:'Gebuert', evtT_job_loss:'Aarbechtsverloscht', evtT_inheritance:'Ierfschaft', evtT_retirement:'Pensioun', evtT_custom:'Anert Evenement', evtH_property:'D\'Immobilie kënnt an Äert Immobilieverméigen. Kredit = Präis + Käschten − Eegekapital, vum nächste Mount u mat fixer Rat zréckbezuelt; d\'Käschte ersetzen de Loyer.', evtH_birth:'Richtwäert: e Kand kascht am Duerchschnëtt 500 bis 700 € de Mount, jee no Alter.', evtH_job_loss:'Dat verluert Akommes, ouni de Chômage, feelt all Mount während der gewielter Dauer, duerno kënnt et zréck.', evtH_inheritance:'Betrag no Ierfschaftsstéier, am gewielte Mount Ärem Finanz- oder Immobilieverméigen dobäigesat.', evtH_retirement:'D\'Pai hält op an d\'Pensioun fänkt un, bis zum Enn vun der Simulatioun.', evtH_custom:'Zum Beispill en Auto, Aarbechten, eng Prime oder e Sabbatjoer.', evtF_start:'Mount', evtF_label:'Bezeechnung (fakultativ)', evtF_price:'Präis vun der Immobilie', evtF_down_payment:'Eegekapital', evtF_fees_pct:'Notaires- a Garantiekäschten', evtF_rate_pct:'Kredittaux mat Versécherung', evtF_years:'Dauer vum Kredit', evtF_charges_month:'Käschten (Grondstéier, Copropriétéit, Ënnerhalt)', evtF_rent_saved_month:'Aktuelle Loyer, deen ewechfält', evtF_one_off:'Ufankskäschten (Equipement…)', evtF_monthly_cost:'Käschte vum Kand', evtF_birth_years:'Während', evtF_leave_months:'Elterecongé', evtF_leave_income_loss_month:'Verluert Akommes während dem Congé', evtF_income_loss_month:'Verluert Nettoakommes', evtF_months:'Dauer', evtF_benefits_month:'Chômage', evtF_severance:'Ofgangsentschiedegung', evtF_amount:'Geierfte Betrag', evtF_tax:'Ierfschaftsstéier', evtF_kind:'Aart', evtKindCash:'Geld oder Placementer', evtKindProperty:'Immobilie', evtF_retirement_income_loss_month:'Pai, déi ophält', evtF_pension_month:'Pensioun', evtF_expense_change_month:'Ännerung vun den Ausgaben (negativ = manner)', evtF_custom_amount:'Eemolege Betrag (+ Agang, − Ausgab)', evtF_monthly:'Monatlech Ännerung (+ Akommes, − Ausgab)', evtF_custom_months:'Während (0 = bis zum Enn)', evtSumProperty:'{p}, Eegekapital {d}, Kredit zu {r} % iwwer {y} Joer', evtSumBirth:'{c} während {y} Joer', evtSumJob:'{l} während {n} Méint', evtSumRetire:'Pai −{s}, Pensioun +{p}', evtKEnd:'Ënnerscheed am Nettoverméigen an {n} Joer', evtKEndSub:'ouni: {b} · mat: {s}', evtKEndReal:'{v} an Euro vun haut', evtKEndNoEv:'erwaart Nettoverméigen ouni Evenement', evtKFire:'Finanziell Onofhängegkeet', evtKFireSub:'ouni: {b} · mat: {s}', evtKFireSwr:'Finanzverméigen ≥ Joresausgaben / {p} %', evtFireDelay:'{n} Méint méi spéit', evtFireEarly:'{n} Méint méi fréi', evtFireSame:'onverännert', evtFireNever:'an 50 Joer net erreecht', evtFireLost:'gëtt net méi erreecht', evtFireAge:'{d} ({a} Joer)', evtKMin:'Déifpunkt vum Finanzverméigen', evtKMinSub:'am {d}', evtKShort:'⚠️ Finanzverméigen negativ ab {d}: Kredit oder Verkaf néideg', evtKDebt:'Maximal Scholdequot', evtKDebtSub:'am {d} — Banke stoppen allgemeng bei 35 %', evtKDebtNone:'kee Kredit', evtChTitle:'Nettoverméigen mat an ouni Szenario', evtChReal:'an Euro vun haut', evtSerBase:'Ouni Szenario', evtSerScen:'Mat Szenario', evtSerFinBase:'Finanzverméigen ouni', evtSerFinScen:'Finanzverméigen mat', evtFlowTitle:'Monatlech Spuermoossen', evtFlowHint:'Akommes − Ausgaben − Kreditter', evtImpTitle:'Effekt vun all Evenement', evtColEvent:'Evenement', evtColDate:'Mount', evtColFlow:'Effekt / Mount', evtColDetail:'Detail', evtFlowHelp:'Effekt / Mount = Ännerung vun der Spuermoossen am éischte vollen Mount vum Evenement.', evtLoanDetail:'Kredit vun {a} iwwer {y} Joer zu {r} %: {p} de Mount bis {e}', evtLoanCost:'Präis {pr} · Eegekapital {d} · Käschten {f}', evtDebtRatio:'Scholdequot {p}', evtW_debt_ratio:'Rate iwwer 35 % vum Akommes: esou e Kredit gëtt dacks refuséiert.', evtW_down_payment_cash:'D\'Eegekapital ass méi héich wéi Är aktuell Liquiditéiten (Konten a Spuerkonten): Placementer missten verkaaft ginn.', evtW_down_payment_fin:'D\'Eegekapital ass méi héich wéi Äert erwaart Finanzverméigen zu deem Zäitpunkt.', evtW_after_horizon:'Nom gewisenen Horizont: den Effekt gesäit een nëmmen bei der finanzieller Onofhängegkeet an den Ziler.', evtGoalsTitle:'Effekt op Är Ziler', evtGoalsNone:'Keen verfollegt Zil mat Zildatum.', evtColGoal:'Zil', evtColTarget:'Zilwäert', evtColBase:'Erwaart ouni', evtColScen:'Erwaart mat', evtColDelta:'Ënnerscheed', evtMeasure_net:'Nettoverméigen', evtMeasure_gross:'Bruttoverméigen', evtMeasure_prop:'Immobilien', evtMeasure_fin:'Finanzverméigen', evtGoalHelp:'Erwaart ouni = Projektioun vun der Säit Ziler um Zildatum. Erwaart mat = déiselwecht plus den Ënnerscheed, deen d\'Szenario zu deem Datum bei deem schaaft, wat d\'Zil verfollegt.', evtAssume:'Unahmen', evtAs0:'Rendement {r} d\'Joer, Inflatioun {i}, Wäertsteigerung Immobilien {g}, Entnahmetaux {w}.', evtAs1:'Berechnung Mount fir Mount. D\'Finanzverméigen (alles ausser Immobilien) bréngt dat gewielt Rendement, keent wann et negativ ass; Immobilie klammen mam gewielte Saz.', evtAs2:'Akommes, Ausgaben a Beträg vun den Evenementer sinn an Euro vun haut, bis zu hirem Datum un d\'Inflatioun ugepasst; eng Kreditrat bleift fix.', evtAs3:'Lafend Kreditter: deklaréiert Reschtschold, mat fixer Rat inkl. Versécherung zréckbezuelt.', evtAs4:'Finanziell Onofhängegkeet: éischte Mount, an deem d\'Finanzverméigen 12 × (Ausgaben − Pensiounen) / Entnahmetaux deckt.', evtAs5:'Keng Akommes- oder Kapitalgewënnstéier, keng Paierhéijung iwwer d\'Inflatioun eraus. Indikativ, keng Finanzberodung.', evtFamNote:'Familljevue: Verméigen a Flëss vum ganze Stot.', evtMemberNote:'Vue vun engem Member: Simulatioun méiglech, Späicheren desaktivéiert.',
   // allocation cible (2026.12.025)
   navAl:'Allokatioun', alTitle:'Zil-Allokatioun', alEdit:'Zil änneren', alDefine:'Mäi Zil festleeën', alDrift:'Gesamtofwäichung', alDriftSub:'ëmzeschichten: {v}', alOut:'Klassen ausserhalb vun der Toleranz', alOutSub:'Toleranz ± {b} Pp.', alBase:'Berechnungsbasis', alBaseSub:'Bruttoverméigen: {v}', alBaseExcl:'ouni {c}', alNoTarget:'Nach keen Zil: hei ass Är aktuell Opdeelung. Klickt op „Mäi Zil festleeën“, fir déi gewënschten Opdeelung pro Klass festzeleeën an d\'Ofwäichung ze verfollegen.', alMemberNone:'Dëse Member huet keng Zil-Allokatioun festgeluecht.', alEmpty:'Keen bewäerte Verméigenswäert.', alTblTitle:'Aktuell an Zil-Opdeelung', alColClass:'Klass', alColValue:'Wäert', alColShare:'Aktuell', alColTarget:'Zil', alColGap:'Ofwäichung', alColGapEur:'Ofwäichung €', alColStatus:'Status', alStOk:'An der Toleranz', alStOver:'Iwwergewiicht', alStUnder:'Ënnergewiicht', alStExcl:'Ausgeschloss', alGapHelp:'Ofwäichung = aktuellen Undeel − Zil (Prozentpunkten). Ofwäichung € = aktuelle Wäert − Zilwäert: positiv = reduzéieren, negativ = opstocken. Gesamtofwäichung = Zomm vun den Ofwäichungen / 2, also den Deel vum Verméigen, deen ëmgeschicht muss ginn, fir exakt op d\'Zil ze kommen.', alInvTitle:'Nei Euzuelung uleeën', alInvHint:'ouni eppes ze verkafen', alInvAmount:'Betrag', alInvGo:'Opdeelen', alInvDriftAfter:'Ofwäichung no der Euzuelung: {p} (haut: {b}).', alInvNone:'Gitt e Betrag an, fir déi proposéiert Opdeelung ze gesinn.', alInvNeedTarget:'Leet fir d\'éischt en Zil fest.', alInvColAmount:'Unzeleeën', alInvColAfter:'Undeel duerno', alHistTitle:'Entwécklung vun der Opdeelung', alHistHint:'lescht 24 Méint — Ofwäichung mam aktuellen Zil berechent', alHistDrift:'Ofwäichung', alAssume:'Unahmen', alAs1:'Undeeler op Basis vum Bruttoverméigen (ouni Schold); ausgeschloss Klassen falen aus der Basis.', alAs2:'Wäerter: lescht Bewäertung vun all Kont, ëmgerechent zum Wiesselkurs vum Dag vun där Bewäertung.', alAs3:'De Verlaf benotzt dat aktuellt Zil: fréier Ziler ginn net gespäichert.', alAs4:'Eng Euzuelung fëllt fir d\'éischt ënnergewiichteg Klassen op, ouni Verkaf. Indikativ, keng Finanzberodung.', alMTtl:'Zil-Allokatioun', alMTtlFam:'Zil-Allokatioun vun der Famill', alMSub:'Gewënschten Opdeelung an % vum Bruttoverméigen. Eng ausgeschloss Klass fält aus der Berechnungsbasis (z. B. Haaptwunneng, Girokonten).', alMExcl:'ausschléissen', alMSum:'Total: {p}', alMBand:'Toleranz (± Punkten)', alMFromCurrent:'Vum aktuellen Stand ausgoen', alMClear:'Alles läschen', alErrSum:'D\'Ziler mussen zesummen 100 % ginn.', alFamNote:'Familljevue: gemeinsamt Stotzil, getrennt vun Ärem perséinlechen Zil.', alMemberNote:'Zil vun dësem Member festgeluecht (nëmme liesen).',
   chartTotal:'Total', lnChTtl:'Ausstehend Kapital', lnChHint:'theoretesche Plang — hell Stréch = Total vun der Auswiel', lnDoughTtl:'Opdeelung vum Restkapital', lnDoughHint:'deklaréiert Reschter', estLocChTtl:'Wäert vun den Objeten', estLocChHint:'Enn vum Mount — lescht Bewäertungen', estLocDoughTtl:'Opdeelung no Objet', estTcoChTtl:'Kumuléiert Käschten pro Objet', estTcoChHint:'Imputatiounen + bezuelt Kredit — konsequent mat de Kaarten', estTcoDoughTtl:'Deel vun de Käschten bis haut', cwChTtl:'Entwécklung vum Wäert', cwChHint:'monatlech Snapshots (USD)', cwDoughTtl:'Opdeelung no Wallet', cwDoughHint:'leschte Wäert', cfChTtl:'Entwécklung vum Encours', cfChHint:'Kapital nach ze bezuelen — aus den Operatiounen rekonstituéiert (hell Stréch = Total)',
@@ -2119,12 +2185,12 @@ function switchPage(p) {
   if (MEMBER && (p === 'fire' || p === 'params')) p = 'dash';  // hors périmètre vue membre
   CUR_PAGE = p;
   closeSheets();
-  ['dash','ev','rel','goal','hh','al','actifs','act','av','loan','est','cw','crowd','ops','rev','fire','params'].forEach(x => $('page'+x[0].toUpperCase()+x.slice(1)).classList.toggle('hidden', x!==p));
+  ['dash','ev','rel','goal','hh','al','evt','actifs','act','av','loan','est','cw','crowd','ops','rev','fire','params'].forEach(x => $('page'+x[0].toUpperCase()+x.slice(1)).classList.toggle('hidden', x!==p));
   // highlight : les pages dédiées d'actifs éclairent Actifs ; sur mobile,
   // Évolution/Fiabilité/Objectifs/Simulateurs/Paramètres vivent sous « ⋯ Plus »
   const parent = ({act:'actifs', av:'actifs', loan:'actifs', est:'actifs', cw:'actifs', crowd:'actifs', fire:'sim'})[p] || p;
   const cap = parent[0].toUpperCase() + parent.slice(1);
-  const morePages = {ev:1, rel:1, goal:1, hh:1, al:1, sim:1, params:1};
+  const morePages = {ev:1, rel:1, goal:1, hh:1, al:1, evt:1, sim:1, params:1};
   const isMobile = window.matchMedia('(max-width:900px)').matches;
   document.querySelectorAll('nav a').forEach(a => {
     let on = a.id === 'nav' + cap;
@@ -2138,6 +2204,7 @@ function switchPage(p) {
   if (p==='goal') { goalLoad(); }
   if (p==='hh') { hhLoad(); }
   if (p==='al') { alLoad(); }
+  if (p==='evt') { evtLoad(); }
   if (p==='actifs') { loadAccounts(); }
   if (p==='act') { actLoad(); }
   if (p==='av') { avLoad(); }
@@ -2453,7 +2520,8 @@ function toggleDiscret() {
   if (!$('app').classList.contains('hidden')) { loadSummary(); loadHistory(); loadAccounts(); loadBench(); loadRev();
     if (EV) { renderEvAnnual(); renderEvDrivers(); }
     if (HH && CUR_PAGE === 'hh') hhRender();
-    if (AL && CUR_PAGE === 'al') { alRender(); if ($('alInvWrap').querySelector('table')) alInvest(); } }
+    if (AL && CUR_PAGE === 'al') { alRender(); if ($('alInvWrap').querySelector('table')) alInvest(); }
+    if (EVT_D && CUR_PAGE === 'evt') { evtListUi(); evtRender(); } }
 }
 function updateDiscretBtn() {
   const lbl = DISCRET ? t('discOn') : t('discOff');
@@ -4076,6 +4144,330 @@ async function alInvest() {
   h += '</table><div class="muted" style="font-size:12px;margin-top:6px">' + esc(tF('alInvDriftAfter', {p: alPct(p.drift_after_pct), b: alPct(d.drift_pct)})) + '</div>';
   $('alInvWrap').innerHTML = h;
 }
+/* ---------- simulations de grands événements (2026.12.026) ---------- */
+let EVT = {id: null, name: '', events: [], overrides: {}, horizon: 20};
+let EVT_D = null, EVT_LIST = [], EVT_TIMER = null, EVT_SEQ = 0, chEvt = null, chEvtFlow = null;
+const EVT_TYPES = {
+  property:    {e: '🏠', f: [['price', null, 'eur'], ['down_payment', 0, 'eur'], ['fees_pct', 8, 'pct'], ['rate_pct', 3.5, 'pct'], ['years', 20, 'yr'], ['charges_month', 0, 'eurm'], ['rent_saved_month', 0, 'eurm']]},
+  birth:       {e: '👶', f: [['one_off', 2000, 'eur'], ['monthly_cost', 500, 'eurm'], ['years', 20, 'yr'], ['leave_months', 0, 'mo'], ['leave_income_loss_month', 0, 'eurm']]},
+  job_loss:    {e: '💼', f: [['income_loss_month', null, 'eurm'], ['months', 12, 'mo'], ['benefits_month', 0, 'eurm'], ['severance', 0, 'eur']]},
+  inheritance: {e: '📜', f: [['amount', null, 'eur'], ['tax', 0, 'eur']]},
+  retirement:  {e: '🏖️', f: [['income_loss_month', 0, 'eurm'], ['pension_month', 0, 'eurm'], ['expense_change_month', 0, 'eurm']]},
+  custom:      {e: '✳️', f: [['amount', 0, 'eur'], ['monthly', 0, 'eurm'], ['months', 0, 'mo']]}
+};
+const EVT_HYP = [['income_month', 'evtHypIncome', 100], ['expenses_month', 'evtHypExpenses', 100], ['return_pct', 'evtHypReturn', 0.5],
+                 ['inflation_pct', 'evtHypInfl', 0.1], ['property_growth_pct', 'evtHypProp', 0.5], ['swr_pct', 'evtHypSwr', 0.1]];
+const EVT_HORIZONS = [5, 10, 15, 20, 25, 30, 40];
+function evtFieldLbl(type, f) {
+  const k = 'evtF_' + type + '_' + f;
+  return I18N.fr[k] != null ? t(k) : t('evtF_' + f);
+}
+function evtNextYm(k) {
+  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + (k || 0));
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+function evtQuery() {
+  const s = JSON.stringify({events: EVT.events, overrides: EVT.overrides, horizon_years: EVT.horizon});
+  return '?s=' + encodeURIComponent(s) + ((FAMILY && !MEMBER) ? '&family=1' : '');
+}
+async function evtLoad() {
+  $('evtSaveBtn').classList.toggle('hidden', !!MEMBER);
+  $('evtDelBtn').classList.toggle('hidden', !!MEMBER || !EVT.id);
+  try { EVT_LIST = (await api('/api/events/scenarios')).scenarios || []; } catch(e) { EVT_LIST = []; }
+  evtSelUi(); evtHypUi(); evtListUi();
+  await evtRun();
+}
+function evtSelUi() {
+  const sel = $('evtSel');
+  sel.innerHTML = '<option value="">' + esc(EVT.id ? t('evtNew') : t('evtUnsaved')) + '</option>' +
+    EVT_LIST.map(s => '<option value="' + s.id + '"' + (s.id === EVT.id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('');
+  $('evtDelBtn').classList.toggle('hidden', !!MEMBER || !EVT.id);
+}
+function evtPick() {
+  const id = parseInt($('evtSel').value, 10);
+  const s = EVT_LIST.find(x => x.id === id);
+  EVT = s ? {id: s.id, name: s.name, events: JSON.parse(JSON.stringify(s.events)), overrides: Object.assign({}, s.overrides), horizon: s.horizon_years || 20}
+          : {id: null, name: '', events: [], overrides: {}, horizon: 20};
+  evtSelUi(); evtHypUi(); evtListUi(); evtRun();
+}
+function evtHypUi() {
+  const b = (EVT_D && EVT_D.baseline) || {};
+  let h = '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px;align-items:end">';
+  EVT_HYP.forEach(([k, lbl, step]) => {
+    const v = EVT.overrides[k] != null ? EVT.overrides[k] : '';
+    h += '<div><label style="font-size:11px" class="muted">' + esc(t(lbl)) + '</label><input id="evtO_' + k + '" type="number" step="' + step + '" value="' + esc(String(v)) + '"' +
+      ' placeholder="' + esc(b[k] != null ? String(b[k]) : '') + '" style="width:100%" onchange="evtHypChange()"></div>';
+  });
+  h += '<div><label style="font-size:11px" class="muted">' + esc(t('evtHorizon')) + '</label><select id="evtHorizon" style="width:100%" onchange="evtHypChange()">' +
+    EVT_HORIZONS.map(y => '<option value="' + y + '"' + (y === EVT.horizon ? ' selected' : '') + '>' + esc(tF('evtYears', {n: y})) + '</option>').join('') + '</select></div></div>' +
+    '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px"><span class="muted" style="font-size:11px">' + esc(t('evtHypHint')) + '</span>' +
+    '<button class="btn ghost" style="font-size:11px;padding:3px 10px" onclick="evtHypReset()">' + esc(t('evtHypReset')) + '</button></div>';
+  $('evtHyp').innerHTML = h;
+}
+function evtHypPlaceholders() {
+  const b = (EVT_D && EVT_D.baseline) || {};
+  EVT_HYP.forEach(([k]) => { const el = $('evtO_' + k); if (el) el.placeholder = b[k] != null ? String(b[k]) : ''; });
+}
+function evtHypChange() {
+  const ov = {};
+  EVT_HYP.forEach(([k]) => { const v = parseFloat(($('evtO_' + k) || {}).value); if (!isNaN(v)) ov[k] = v; });
+  EVT.overrides = ov;
+  EVT.horizon = parseInt($('evtHorizon').value, 10) || 20;
+  evtRunSoon();
+}
+function evtHypReset() { EVT.overrides = {}; evtHypUi(); evtRunSoon(); }
+function evtRunSoon() { clearTimeout(EVT_TIMER); EVT_TIMER = setTimeout(evtRun, 250); }
+function evtSummary(ev) {
+  const m = v => mon(v), mm = v => mon(v) + t('evtPerMonth');
+  switch (ev.type) {
+    case 'property': return tF('evtSumProperty', {p: m(ev.price), d: m(ev.down_payment || 0), r: (ev.rate_pct != null ? ev.rate_pct : 3.5).toLocaleString(locale()), y: ev.years || 20});
+    case 'birth': return tF('evtSumBirth', {c: mm(ev.monthly_cost != null ? ev.monthly_cost : 500), y: ev.years || 20});
+    case 'job_loss': return tF('evtSumJob', {l: mm((ev.income_loss_month || 0) - (ev.benefits_month || 0)), n: ev.months || 12});
+    case 'inheritance': return m((ev.amount || 0) - (ev.tax || 0)) + ' · ' + t(ev.kind === 'property' ? 'evtKindProperty' : 'evtKindCash');
+    case 'retirement': return tF('evtSumRetire', {s: mm(ev.income_loss_month || 0), p: mm(ev.pension_month || 0)});
+    default: {
+      const parts = [];
+      if (ev.amount) parts.push((ev.amount > 0 ? '+' : '') + m(ev.amount));
+      if (ev.monthly) parts.push((ev.monthly > 0 ? '+' : '') + mm(ev.monthly) + (ev.months ? ' × ' + ev.months : ''));
+      return parts.join(' · ') || '—';
+    }
+  }
+}
+function evtListUi() {
+  if (!EVT.events.length) $('evtList').innerHTML = '<div class="muted" style="font-size:13px">' + esc(t('evtNone')) + '</div>';
+  else {
+    const order = EVT.events.map((e, i) => i).sort((a, b) => EVT.events[a].start.localeCompare(EVT.events[b].start));
+    $('evtList').innerHTML = order.map(i => {
+      const ev = EVT.events[i], ty = EVT_TYPES[ev.type] || {e: '•'};
+      return '<div style="display:flex;gap:10px;align-items:center;padding:8px 4px;border-bottom:1px solid #1c242f;flex-wrap:wrap">' +
+        '<span style="font-size:20px">' + ty.e + '</span>' +
+        '<div style="flex:1;min-width:180px"><div style="font-weight:600">' + esc(t('evtT_' + ev.type)) + (ev.label ? ' <span class="muted">· ' + esc(ev.label) + '</span>' : '') + '</div>' +
+        '<div class="muted" style="font-size:12px">' + esc(ymLabel(ev.start)) + ' — ' + esc(evtSummary(ev)) + '</div></div>' +
+        ('<button class="btn ghost" style="font-size:12px;padding:4px 10px" onclick="evtEdit(' + i + ')">' + esc(t('evtEdit')) + '</button>' +
+          '<button class="btn ghost" style="font-size:12px;padding:4px 10px" onclick="evtRemove(' + i + ')">' + esc(t('evtRemove')) + '</button>') + '</div>';
+    }).join('');
+  }
+  const full = EVT.events.length >= 10;
+  $('evtAddBar').innerHTML = '<span class="muted" style="font-size:12px">' + esc(full ? t('evtMax') : t('evtAdd')) + '</span>' +
+    (full ? '' : Object.keys(EVT_TYPES).map(k => '<button class="btn" style="font-size:12px;padding:5px 10px" data-t="' + k + '" onclick="evtEdit(null,this.dataset.t)">' + EVT_TYPES[k].e + ' ' + esc(t('evtT_' + k)) + '</button>').join(''));
+}
+function evtRemove(i) { EVT.events.splice(i, 1); evtListUi(); evtRun(); }
+function evtEdit(i, type) {
+  const ev = i != null ? EVT.events[i] : {type: type, start: evtNextYm(type === 'property' ? 6 : 1)};
+  const ty = EVT_TYPES[ev.type];
+  const b = (EVT_D && EVT_D.baseline) || {};
+  if (i == null && ev.type === 'retirement') {
+    const by = b.birthyear || 0;
+    if (by) { const y = Math.max(new Date().getFullYear(), by + 64); ev.start = y + '-01'; if (ev.start < evtNextYm(0)) ev.start = evtNextYm(1); }
+    if (b.income_month) ev.income_loss_month = Math.round(b.income_month);
+  }
+  if (i == null && ev.type === 'job_loss' && b.income_month) ev.income_loss_month = Math.round(b.income_month);
+  const unit = u => ({eur: '€', eurm: '€' + t('evtPerMonth'), pct: '%', yr: t('evtUnitYr'), mo: t('evtUnitMo')})[u] || '';
+  let f = '<div class="grid2">';
+  f += '<div><label>' + esc(t('evtF_start')) + '</label><input id="evtE_start" type="month" min="' + evtNextYm(0) + '" value="' + esc(ev.start) + '" style="width:100%"></div>';
+  f += '<div><label>' + esc(t('evtF_label')) + '</label><input id="evtE_label" maxlength="60" value="' + esc(ev.label || '') + '" style="width:100%"></div>';
+  ty.f.forEach(([k, def, u]) => {
+    const v = ev[k] != null ? ev[k] : (def != null ? def : '');
+    f += '<div><label>' + esc(evtFieldLbl(ev.type, k)) + ' <span class="muted">(' + esc(unit(u)) + ')</span>' + (def == null ? ' *' : '') + '</label>' +
+      '<input class="evtE" data-k="' + k + '" type="number" step="any" value="' + esc(String(v)) + '" style="width:100%"></div>';
+  });
+  if (ev.type === 'inheritance') {
+    f += '<div><label>' + esc(t('evtF_kind')) + '</label><select id="evtE_kind" style="width:100%">' +
+      ['cash', 'property'].map(k => '<option value="' + k + '"' + ((ev.kind || 'cash') === k ? ' selected' : '') + '>' + esc(t(k === 'cash' ? 'evtKindCash' : 'evtKindProperty')) + '</option>').join('') + '</select></div>';
+  }
+  f += '</div>';
+  openModal('<h2>' + ty.e + ' ' + esc(t('evtT_' + ev.type)) + '</h2><div class="sub">' + esc(t('evtH_' + ev.type)) + '</div>' +
+    '<div id="evtErr" style="color:#f85149;font-size:12px;margin:4px 0;display:none"></div>' + f +
+    '<div class="modal-actions"><button class="btn ghost" id="evtCancel" onclick="closeModal()">' + esc(t('cancel')) + '</button>' +
+    '<button class="btn primary" data-t="' + esc(ev.type) + '" onclick="evtEditSave(' + (i == null ? 'null' : i) + ',this.dataset.t)">' + esc(t(i == null ? 'evtAddOne' : 'save')) + '</button></div>', true);
+}
+async function evtEditSave(i, type) {
+  const errBox = $('evtErr');
+  const showErr = m => { errBox.textContent = m; errBox.style.display = 'block'; };
+  const ev = {type: type, start: $('evtE_start').value, label: $('evtE_label').value.trim()};
+  if (!/^\d{4}-\d{2}$/.test(ev.start)) { showErr(t('evtErrDate')); return; }
+  let ok = true;
+  document.querySelectorAll('.evtE').forEach(inp => {
+    const v = parseFloat(inp.value);
+    if (isNaN(v)) { const def = (EVT_TYPES[type].f.find(x => x[0] === inp.dataset.k) || [])[1]; if (def == null) ok = false; }
+    else ev[inp.dataset.k] = v;
+  });
+  if (!ok) { showErr(t('evtErrRequired')); return; }
+  if ($('evtE_kind')) ev.kind = $('evtE_kind').value;
+  // contrôle serveur avant d'accepter (mêmes règles que la simulation)
+  const trial = EVT.events.slice(); if (i == null) trial.push(ev); else trial[i] = ev;
+  try { await api('/api/events/simulate?s=' + encodeURIComponent(JSON.stringify({events: trial, overrides: EVT.overrides, horizon_years: EVT.horizon})) + ((FAMILY && !MEMBER) ? '&family=1' : '')); }
+  catch(e) { showErr(String((e && e.message) || e)); return; }
+  EVT.events = trial;
+  closeModal(); evtListUi(); evtRun();
+}
+async function evtRun() {
+  const seq = ++EVT_SEQ;
+  let d;
+  try { d = await api('/api/events/simulate' + evtQuery()); }
+  catch(e) { if (seq === EVT_SEQ) $('evtNote').innerHTML = '<div class="panel neg" style="margin-bottom:14px;font-size:13px">⚠️ ' + esc(e.message || e) + '</div>'; return; }
+  if (seq !== EVT_SEQ) return;
+  EVT_D = d;
+  evtHypPlaceholders();
+  evtRender();
+}
+function evtSigned(v) { return v == null ? '—' : DISCRET ? '•••' : (v > 0 ? '+' : '') + fmt(v); }
+function evtYm(ym, age) { return ym ? (age ? tF('evtFireAge', {d: ymLabel(ym), a: age}) : ymLabel(ym)) : t('evtFireNever'); }
+function evtRender() {
+  const d = EVT_D; if (!d) return;
+  const b = d.baseline, k = d.kpis, a = d.assumptions, has = (d.events || []).length > 0;
+  // notes
+  let n = '';
+  if (d.family) n += '<div class="muted">👨‍👩‍👧‍👦 ' + esc(t('evtFamNote')) + '</div>';
+  if (MEMBER) n += '<div class="muted">👁️ ' + esc(t('evtMemberNote')) + '</div>';
+  if ((b.fx_missing || []).length) n += '<div class="warn">⚠️ ' + esc(t('rvFxWarn')) + ' ' + b.fx_missing.map(esc).join(', ') + '</div>';
+  $('evtNote').innerHTML = n ? '<div class="panel" style="margin-bottom:14px;font-size:13px;display:flex;flex-direction:column;gap:4px">' + n + '</div>' : '';
+  // point de départ
+  $('evtKNet').textContent = mon(b.net);
+  $('evtKNetSub').textContent = tF('evtNetSub', {f: mon(b.fin), p: mon(b.prop), d: mon(b.debt)});
+  const flow0 = a.income_month - a.expenses_month - (b.loans_month || 0);
+  $('evtKFlow').textContent = mon(flow0);
+  $('evtKFlow').className = 'v ' + (flow0 < 0 ? 'neg' : 'pos');
+  $('evtKFlowSub').textContent = tF('evtFlowsSub', {i: mon(a.income_month), e: mon(a.expenses_month), l: mon(b.loans_month || 0)});
+  $('evtSrc').textContent = 'ℹ️ ' + t({rules: 'evtSrcRules', actual: 'evtSrcActual', none: 'evtSrcNone'}[b.source] || 'evtSrcRules') +
+    ((a.overridden || []).length ? ' ' + t('evtSrcOverridden') : '');
+  // indicateurs
+  $('evtKEndLbl').textContent = tF('evtKEnd', {n: d.horizon_years});
+  $('evtKEnd').textContent = has ? evtSigned(k.delta_end) : mon(k.net_end_base);
+  $('evtKEnd').className = 'v ' + (!has ? '' : k.delta_end < 0 ? 'neg' : k.delta_end > 0 ? 'pos' : '');
+  $('evtKEndSub').textContent = has ? tF('evtKEndSub', {b: mon(k.net_end_base), s: mon(k.net_end_scen)}) + ' · ' + tF('evtKEndReal', {v: evtSigned(k.delta_end_real)}) : t('evtKEndNoEv');
+  let fv = '—', fcls = '';
+  if (!has) fv = evtYm(k.fire_base_ym, k.fire_base_age);
+  else if (k.fire_delay_months != null) {
+    const dm = k.fire_delay_months;
+    fv = dm === 0 ? t('evtFireSame') : dm > 0 ? tF('evtFireDelay', {n: dm}) : tF('evtFireEarly', {n: -dm});
+    fcls = dm > 0 ? 'neg' : dm < 0 ? 'pos' : '';
+  } else if (k.fire_base_ym && !k.fire_scen_ym) { fv = t('evtFireLost'); fcls = 'neg'; }
+  else if (!k.fire_base_ym && k.fire_scen_ym) { fv = evtYm(k.fire_scen_ym, k.fire_scen_age); fcls = 'pos'; }
+  else fv = t('evtFireNever');
+  $('evtKFire').textContent = fv; $('evtKFire').className = 'v ' + fcls;
+  $('evtKFireSub').textContent = has ? tF('evtKFireSub', {b: evtYm(k.fire_base_ym, k.fire_base_age), s: evtYm(k.fire_scen_ym, k.fire_scen_age)}) : tF('evtKFireSwr', {p: a.swr_pct});
+  $('evtKMin').textContent = mon(k.fin_min);
+  $('evtKMin').className = 'v ' + (k.fin_min < 0 ? 'neg' : '');
+  $('evtKMinSub').textContent = k.shortfall_scen_ym ? tF('evtKShort', {d: ymLabel(k.shortfall_scen_ym)}) : (k.fin_min_ym ? tF('evtKMinSub', {d: ymLabel(k.fin_min_ym)}) : '');
+  $('evtKMinSub').className = 's' + (k.shortfall_scen_ym ? ' neg' : '');
+  $('evtKDebt').textContent = k.debt_ratio_max_pct != null && k.debt_ratio_max_pct > 0 ? k.debt_ratio_max_pct.toLocaleString(locale(), {maximumFractionDigits: 1}) + ' %' : '—';
+  $('evtKDebt').className = 'v ' + (k.debt_ratio_max_pct > 35 ? 'warn' : '');
+  $('evtKDebtSub').textContent = k.debt_ratio_max_pct > 0 ? tF('evtKDebtSub', {d: ymLabel(k.debt_ratio_max_ym)}) : t('evtKDebtNone');
+  // graphique patrimoine
+  const s = d.series, real = $('evtReal').checked;
+  const adj = arr => real ? arr.map((v, i) => v == null ? null : Math.round(v * s.deflator[i])) : arr;
+  if (chEvt) chEvt.destroy();
+  const ds = [
+    {label: t('evtSerBase'), data: adj(s.base.net), borderColor: '#8b949e', borderWidth: 2, pointRadius: 0, tension: 0.2, fill: false},
+  ];
+  if (has) ds.push({label: t('evtSerScen'), data: adj(s.scen.net), borderColor: '#e6c26a', backgroundColor: 'rgba(230,194,106,0.08)', borderWidth: 2.5, pointRadius: 0, tension: 0.2, fill: false});
+  ds.push({label: t('evtSerFinBase'), data: adj(s.base.fin), borderColor: '#8b949e', borderDash: [5, 4], borderWidth: 1.2, pointRadius: 0, tension: 0.2, fill: false, hidden: has});
+  if (has) ds.push({label: t('evtSerFinScen'), data: adj(s.scen.fin), borderColor: '#58a6ff', borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, tension: 0.2, fill: false});
+  const opts = {maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
+    plugins: {legend: {labels: {color: '#8b949e', font: {size: 10}, boxWidth: 10}},
+      tooltip: {callbacks: {label: c => ' ' + c.dataset.label + ': ' + (DISCRET ? '•••' : fmt(c.parsed.y))}}},
+    scales: {x: {grid: {display: false}, ticks: {color: '#8b949e', font: {size: 9}, autoSkip: true, maxTicksLimit: 12, maxRotation: 45}},
+      y: {grid: {color: '#1c242f'}, ticks: {color: '#8b949e', font: {size: 9}, callback: v => DISCRET ? '•••' : fmtShort(v)}}}};
+  chEvt = new Chart($('chEvt').getContext('2d'), {type: 'line', data: {labels: s.labels.map(ymLabel), datasets: ds}, options: opts});
+  $('evtChNote').textContent = has ? (d.events || []).slice().sort((x, y) => x.start.localeCompare(y.start))
+    .map(e => (EVT_TYPES[e.type] || {}).e + ' ' + ymLabel(e.start) + ' : ' + (e.label || t('evtT_' + e.type))).join(' · ') : '';
+  // capacité d'épargne
+  if (chEvtFlow) chEvtFlow.destroy();
+  const fds = [{label: t('evtSerBase'), data: s.flow_base, borderColor: '#8b949e', borderWidth: 1.5, pointRadius: 0, stepped: true, fill: false}];
+  if (has) fds.push({label: t('evtSerScen'), data: s.flow_scen, borderColor: '#e6c26a', backgroundColor: 'rgba(230,194,106,0.10)', borderWidth: 2, pointRadius: 0, stepped: true, fill: 'origin'});
+  chEvtFlow = new Chart($('chEvtFlow').getContext('2d'), {type: 'line', data: {labels: s.labels.map(ymLabel), datasets: fds}, options: JSON.parse(JSON.stringify(opts))});
+  chEvtFlow.options.plugins.tooltip.callbacks.label = c => ' ' + c.dataset.label + ': ' + (DISCRET ? '•••' : fmt(c.parsed.y));
+  chEvtFlow.options.scales.y.ticks.callback = v => DISCRET ? '•••' : fmtShort(v);
+  chEvtFlow.update();
+  // effet par événement
+  const th = (x, al) => '<th align="' + (al || 'right') + '" style="padding:4px 6px">' + esc(x) + '</th>';
+  const td = (x, al, cls) => '<td align="' + (al || 'right') + '"' + (cls ? ' class="' + cls + '"' : '') + ' style="padding:6px;border-bottom:1px solid #1c242f;vertical-align:top">' + x + '</td>';
+  if (!has) $('evtImpWrap').innerHTML = '<div class="muted" style="font-size:12px">' + esc(t('evtNone')) + '</div>';
+  else {
+    let h = '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr style="color:#8b949e;font-size:11px">' +
+      th(t('evtColEvent'), 'left') + th(t('evtColDate'), 'left') + th(t('evtColFlow')) + th(t('evtColDetail'), 'left') + '</tr>';
+    d.events.slice().sort((x, y) => x.start.localeCompare(y.start)).forEach(e => {
+      let det = '';
+      if (e.loan) {
+        const l = e.loan;
+        det += '<div>' + esc(tF('evtLoanDetail', {a: mon(l.amount), y: l.years, r: l.rate_pct.toLocaleString(locale()), p: mon(l.payment), e: ymLabel(l.end_ym)})) + '</div>' +
+          '<div class="muted">' + esc(tF('evtLoanCost', {d: mon(l.down_payment), f: mon(l.fees), pr: mon(l.price)})) +
+          (e.debt_ratio_pct != null ? ' · ' + esc(tF('evtDebtRatio', {p: e.debt_ratio_pct.toLocaleString(locale(), {maximumFractionDigits: 1}) + ' %'})) : '') + '</div>';
+      }
+      if (e.one_off) det += '<div>' + esc(tF('evtOneOff', {v: evtSigned(e.one_off)})) + '</div>';
+      (e.warnings || []).forEach(w => { det += '<div class="warn">⚠️ ' + esc(t('evtW_' + w)) + '</div>'; });
+      const fc = e.flow_change;
+      h += '<tr>' + td((EVT_TYPES[e.type] || {}).e + ' ' + esc(e.label || t('evtT_' + e.type)), 'left') + td(esc(ymLabel(e.start)), 'left') +
+        td(fc == null ? '—' : evtSigned(fc), 'right', fc < 0 ? 'neg' : fc > 0 ? 'pos' : '') + td(det || '<span class="muted">—</span>', 'left') + '</tr>';
+    });
+    $('evtImpWrap').innerHTML = h + '</table><div class="muted" style="font-size:11px;margin-top:6px">' + esc(t('evtFlowHelp')) + '</div>';
+  }
+  // objectifs
+  const gs = d.goals || [];
+  if (!gs.length) $('evtGoalsWrap').innerHTML = '<div class="muted" style="font-size:12px">' + esc(t('evtGoalsNone')) + '</div>';
+  else {
+    let h = '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr style="color:#8b949e;font-size:11px">' +
+      th(t('evtColGoal'), 'left') + th(t('evtColTarget')) + th(t('evtColBase')) + th(t('evtColScen')) + th(t('evtColDelta')) + '</tr>';
+    const okTxt = v => v == null ? '' : v ? ' <span class="pos">✓</span>' : ' <span class="neg">✗</span>';
+    gs.forEach(g => {
+      if (g.measure === 'fire') {
+        const dm = g.delay_months;
+        h += '<tr>' + td('🔥 ' + esc(g.name), 'left') + td(esc(t('evtKFire'))) + td(esc(evtYm(g.base_ym))) + td(esc(evtYm(g.scen_ym))) +
+          td(dm == null ? '—' : dm === 0 ? esc(t('evtFireSame')) : esc(dm > 0 ? tF('evtFireDelay', {n: dm}) : tF('evtFireEarly', {n: -dm})), 'right', dm > 0 ? 'neg' : dm < 0 ? 'pos' : '') + '</tr>';
+        return;
+      }
+      h += '<tr>' + td('🎯 ' + esc(g.name) + '<div class="muted" style="font-size:11px">' + esc(t('evtMeasure_' + g.measure)) + '</div>', 'left') +
+        td(mon(g.target) + '<div class="muted" style="font-size:11px">' + esc(fmtDate(g.target_date)) + '</div>') +
+        td(mon(g.value_base) + okTxt(g.ok_base)) + td(mon(g.value_scen) + okTxt(g.ok_scen)) +
+        td(evtSigned(g.delta), 'right', g.delta < 0 ? 'neg' : g.delta > 0 ? 'pos' : '') + '</tr>';
+    });
+    $('evtGoalsWrap').innerHTML = h + '</table><div class="muted" style="font-size:11px;margin-top:6px">' + esc(t('evtGoalHelp')) + '</div>';
+  }
+  const pct = v => (v || 0).toLocaleString(locale(), {maximumFractionDigits: 1}) + ' %';
+  $('evtAssume').innerHTML = '<div>• ' + esc(tF('evtAs0', {r: pct(a.return_pct), i: pct(a.inflation_pct), g: pct(a.property_growth_pct), w: pct(a.swr_pct)})) + '</div>' +
+    ['evtAs1', 'evtAs2', 'evtAs3', 'evtAs4', 'evtAs5'].map(x => '<div>• ' + esc(t(x)) + '</div>').join('');
+}
+function evtSaveModal() {
+  if (MEMBER) return;
+  openModal('<h2>' + esc(t('evtSaveTtl')) + '</h2>' +
+    '<div id="evtErr" style="color:#f85149;font-size:12px;margin:4px 0;display:none"></div>' +
+    '<label>' + esc(t('evtName')) + '</label><input id="evtName" maxlength="80" value="' + esc(EVT.name || '') + '" style="width:100%">' +
+    '<div class="modal-actions"><button class="btn ghost" id="evtCancel" onclick="closeModal()">' + esc(t('cancel')) + '</button>' +
+    (EVT.id ? '<button class="btn" onclick="evtSave(true)">' + esc(t('evtSaveNew')) + '</button>' : '') +
+    '<button class="btn primary" onclick="evtSave(false)">' + esc(t('save')) + '</button></div>');
+  setTimeout(() => { const el = $('evtName'); if (el) el.focus(); }, 50);
+}
+async function evtSave(asNew) {
+  const errBox = $('evtErr');
+  const name = $('evtName').value.trim();
+  if (!name) { errBox.textContent = t('evtErrName'); errBox.style.display = 'block'; return; }
+  const body = JSON.stringify({name: name, events: EVT.events, overrides: EVT.overrides, horizon_years: EVT.horizon});
+  try {
+    if (EVT.id && !asNew) await api('/api/events/scenarios/' + EVT.id, {method: 'PUT', body: body});
+    else { const r = await api('/api/events/scenarios', {method: 'POST', body: body}); EVT.id = r.id; }
+    EVT.name = name;
+    closeModal();
+    EVT_LIST = (await api('/api/events/scenarios')).scenarios || [];
+    evtSelUi();
+  } catch(e) { errBox.textContent = String((e && e.message) || e); errBox.style.display = 'block'; }
+}
+function evtDelete() {
+  if (!EVT.id || MEMBER) return;
+  openModal('<h2>' + esc(tF('evtDelAsk', {n: EVT.name})) + '</h2>' +
+    '<div id="evtErr" style="color:#f85149;font-size:12px;margin:4px 0;display:none"></div>' +
+    '<div class="modal-actions"><button class="btn ghost" id="evtCancel" onclick="closeModal()">' + esc(t('cancel')) + '</button><button class="btn" onclick="evtDeleteConfirm()">' + esc(t('evtDel')) + '</button></div>');
+}
+async function evtDeleteConfirm() {
+  try {
+    await api('/api/events/scenarios/' + EVT.id, {method: 'DELETE'});
+    closeModal();
+    EVT_LIST = (await api('/api/events/scenarios')).scenarios || [];
+    EVT.id = null; EVT.name = '';
+    evtSelUi();
+  } catch(e) { const b = $('evtErr'); if (b) { b.textContent = String((e && e.message) || e); b.style.display = 'block'; } }
+}
+
 function alModal() {
   if (MEMBER || !AL) return;
   const d = AL;

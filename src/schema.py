@@ -366,6 +366,15 @@ def schema_data(conn: sqlite3.Connection) -> None:
             updated_at TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_goals_owner ON goals(owner);
+        CREATE TABLE IF NOT EXISTS event_scenarios (            -- simulations d'événements (2026.12.026)
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner TEXT NOT NULL,
+            name TEXT NOT NULL,
+            payload TEXT NOT NULL DEFAULT '{}',         -- JSON : events, overrides, horizon_years
+            created_at TEXT DEFAULT (datetime('now')),
+            updated_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_event_scenarios_owner ON event_scenarios(owner);
         """
     )
     for col, ddl in (

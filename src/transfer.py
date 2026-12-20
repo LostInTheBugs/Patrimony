@@ -76,6 +76,9 @@ def export_data(conn, username: str, app_version: str) -> dict:
         # module Objectifs (v2026.12.008) : objectifs du propriétaire
         "goals": [dict(r) for r in conn.execute(
             "SELECT * FROM goals WHERE owner=?", (username,)).fetchall()],
+        # simulations d'événements (2026.12.026) : scénarios enregistrés
+        "event_scenarios": [dict(r) for r in conn.execute(
+            "SELECT * FROM event_scenarios WHERE owner=?", (username,)).fetchall()],
     }
 
 
@@ -113,6 +116,7 @@ def do_import(conn, username: str, body: dict) -> str | None:
         conn.execute("DELETE FROM loc_contracts WHERE owner=?", (username,))
         # module Objectifs (v2026.12.008) : suppression AVANT les comptes
         conn.execute("DELETE FROM goals WHERE owner=?", (username,))
+        conn.execute("DELETE FROM event_scenarios WHERE owner=?", (username,))
         conn.execute("DELETE FROM accounts WHERE owner=?", (username,))  # cascade enfants
         for a in body["accounts"]:
             conn.execute(
@@ -238,6 +242,15 @@ def do_import(conn, username: str, body: dict) -> str | None:
                 ":classes,:account_ids,:include_debts,:family,:monthly_contribution,"
                 ":return_pct,:notes,:active,:created_at,:updated_at)",
                 {**g, "owner": username},
+            )
+        # simulations d'événements (2026.12.026) : sans lien vers les comptes,
+        # ids non conservés — les sauvegardes anciennes n'ont pas la section
+        for sc in body.get("event_scenarios") or []:
+            conn.execute(
+                "INSERT INTO event_scenarios (owner, name, payload, created_at, updated_at)"
+                " VALUES (?,?,?,?,?)",
+                (username, sc.get("name") or "Scénario", sc.get("payload") or "{}",
+                 sc.get("created_at"), sc.get("updated_at")),
             )
         conn.commit()
     except Exception as e:
