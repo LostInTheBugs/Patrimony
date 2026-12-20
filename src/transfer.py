@@ -79,6 +79,9 @@ def export_data(conn, username: str, app_version: str) -> dict:
         # simulations d'événements (2026.12.026) : scénarios enregistrés
         "event_scenarios": [dict(r) for r in conn.execute(
             "SELECT * FROM event_scenarios WHERE owner=?", (username,)).fetchall()],
+        # tableau des anomalies (2026.12.029) : anomalies marquées normales
+        "anomaly_ignores": [dict(r) for r in conn.execute(
+            "SELECT akey, created_at FROM anomaly_ignores WHERE owner=?", (username,)).fetchall()],
     }
 
 
@@ -117,6 +120,7 @@ def do_import(conn, username: str, body: dict) -> str | None:
         # module Objectifs (v2026.12.008) : suppression AVANT les comptes
         conn.execute("DELETE FROM goals WHERE owner=?", (username,))
         conn.execute("DELETE FROM event_scenarios WHERE owner=?", (username,))
+        conn.execute("DELETE FROM anomaly_ignores WHERE owner=?", (username,))
         conn.execute("DELETE FROM accounts WHERE owner=?", (username,))  # cascade enfants
         for a in body["accounts"]:
             conn.execute(
@@ -253,6 +257,14 @@ def do_import(conn, username: str, body: dict) -> str | None:
                 (username, sc.get("name") or "Scénario", sc.get("payload") or "{}",
                  sc.get("created_at"), sc.get("updated_at")),
             )
+        # tableau des anomalies (2026.12.029) : les clés citent des ids de
+        # comptes, conservés par l'import — section absente des fichiers anciens
+        for ig in body.get("anomaly_ignores") or []:
+            if ig.get("akey"):
+                conn.execute(
+                    "INSERT OR IGNORE INTO anomaly_ignores (owner, akey, created_at) VALUES (?,?,?)",
+                    (username, str(ig["akey"])[:300], ig.get("created_at")),
+                )
         conn.commit()
     except Exception as e:
         conn.rollback()

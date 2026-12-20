@@ -375,6 +375,12 @@ def schema_data(conn: sqlite3.Connection) -> None:
             updated_at TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_event_scenarios_owner ON event_scenarios(owner);
+        CREATE TABLE IF NOT EXISTS anomaly_ignores (            -- anomalies marquées normales (2026.12.029)
+            owner TEXT NOT NULL,
+            akey TEXT NOT NULL,                         -- clé stable de l'anomalie (src.anomalies)
+            created_at TEXT DEFAULT (datetime('now')),
+            PRIMARY KEY (owner, akey)
+        );
         """
     )
     for col, ddl in (

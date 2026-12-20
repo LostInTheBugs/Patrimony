@@ -144,6 +144,7 @@ async def family_delete(username: str, request: Request):
     conn.execute("DELETE FROM loc_contracts WHERE owner=?", (uname,))  # Locations & TCO v2026.09.058
     conn.execute("DELETE FROM goals WHERE owner=?", (uname,))  # Objectifs v2026.12.008
     conn.execute("DELETE FROM event_scenarios WHERE owner=?", (uname,))  # Événements 2026.12.026
+    conn.execute("DELETE FROM anomaly_ignores WHERE owner=?", (uname,))  # Anomalies 2026.12.029
     conn.execute("DELETE FROM loans WHERE owner=?", (uname,))  # module Crédits v2026.09.056
     conn.execute("DELETE FROM accounts WHERE owner=?", (uname,))  # cascade : valuations/transactions/règles
     conn.commit()

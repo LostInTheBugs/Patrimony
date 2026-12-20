@@ -350,6 +350,8 @@ def init_vault(main: sqlite3.Connection, username: str, salt: str, wrapped: str,
     copy_rows(main, mem, "goals", "owner=?", (username,))
     # simulations d'événements (2026.12.026) : scénarios enregistrés
     copy_rows(main, mem, "event_scenarios", "owner=?", (username,))
+    # tableau des anomalies (2026.12.029) : anomalies marquées normales
+    copy_rows(main, mem, "anomaly_ignores", "owner=?", (username,))
     # module Crypto (v2026.09.050) : wallets + transferts + séries + scans
     copy_rows(main, mem, "cw_wallets", "owner=?", (username,))
     copy_rows(main, mem, "cw_transfers", "owner=?", (username,))
