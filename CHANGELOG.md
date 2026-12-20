@@ -2,6 +2,32 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.028] — 2026-12-20
+
+### Added
+
+- **Fee analysis** (new page « Frais », after Life events): what each
+  account costs per year — management fees of the wrapper, contract or
+  mandate (the existing annual fee % of the account), ongoing charges of
+  the funds held (new field, TER / OCF %), annual fixed fees in euros (new
+  field: custody, account, card fees…) and the fees actually recorded over
+  the last 12 months: "fee / expense" operations on stocks, savings,
+  crypto, precious metals and crowdfunding accounts (on other accounts,
+  only those whose note mentions fees, commission, brokerage, card fee…),
+  crowdfunding platform fees (e.g. Bricks marketplace fees) and gas paid by
+  outgoing crypto wallet transactions. For each account: annual cost,
+  effective rate with a level (low up to 0.5 %, high above 1.5 %), lost
+  growth at the horizon and what would be kept with percentage fees at
+  0.5 %. Page totals: annual and monthly cost, fees recorded over 12
+  months, fees already paid since tracking began (current rates applied to
+  the monthly history + recorded fees), breakdown by type, fees recorded
+  per month, latest recorded fees, and a 10, 20 or 30-year projection of
+  the accounts with and without fees at the FIRE gross return (editable),
+  with no new contributions and fees taken at the end of each year. Rates
+  are entered from the page (own accounts only) and are included in
+  export/import. Family view and member view supported. API:
+  `GET /api/fees?years=&ret=`, `PUT /api/fees/accounts/{id}`.
+
 ## [2026.12.027] — 2026-12-20
 
 ### Added

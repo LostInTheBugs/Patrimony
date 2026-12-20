@@ -84,6 +84,16 @@ class, multi-year history) is hosted for review:
   editable; scenarios can be saved (included in export/import and
   protected vaults), exposed via `GET /api/events/simulate` and
   `/api/events/scenarios`
+- **Fee analysis**: what your investments cost each year, account by
+  account — management fees of the wrapper or contract, ongoing charges of
+  the funds held, fixed fees (custody, account, card) and the fees actually
+  recorded over 12 months (brokerage and other "fee / expense" operations,
+  crowdfunding platform fees, gas of crypto wallets) — with the effective
+  rate and a low / medium / high level, the breakdown by type, the fees
+  recorded each month, an estimate of the fees already paid, and their
+  long-term impact: growth lost over 10, 20 or 30 years with compounding,
+  and what you would keep if your percentage fees were cut to 0.5 %;
+  exposed via `GET /api/fees` and `PUT /api/fees/accounts/{id}`
 - **Passive income tracking**: recurring rules (monthly/quarterly/yearly/
   custom), 12-month expected-income calendar, actual income chart
 - **Index comparison**: S&P 500, Nasdaq, MSCI World, STOXX 600, CAC 40,
