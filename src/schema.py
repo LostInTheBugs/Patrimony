@@ -383,6 +383,9 @@ def schema_data(conn: sqlite3.Connection) -> None:
         ("owner", "ALTER TABLE accounts ADD COLUMN owner TEXT DEFAULT ''"),
         ("fx_override", "ALTER TABLE accounts ADD COLUMN fx_override REAL"),
         ("fees_pct", "ALTER TABLE accounts ADD COLUMN fees_pct REAL"),
+        # analyse des frais (2026.12.028) : frais des supports % et frais fixes €/an
+        ("fund_fees_pct", "ALTER TABLE accounts ADD COLUMN fund_fees_pct REAL"),
+        ("fixed_fees", "ALTER TABLE accounts ADD COLUMN fixed_fees REAL"),
         ("wrapper", "ALTER TABLE accounts ADD COLUMN wrapper TEXT"),
         ("tax_country", "ALTER TABLE accounts ADD COLUMN tax_country TEXT DEFAULT ''"),
         ("loan_principal", "ALTER TABLE accounts ADD COLUMN loan_principal REAL NOT NULL DEFAULT 0"),

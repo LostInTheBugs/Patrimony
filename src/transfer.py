@@ -121,10 +121,11 @@ def do_import(conn, username: str, body: dict) -> str | None:
         for a in body["accounts"]:
             conn.execute(
                 "INSERT INTO accounts (id, owner, name, asset_class, institution, currency, valuation_mode,"
-                " cost_basis, fees_pct, wrapper, tax_country, loan_principal, loan_rate, loan_monthly, open_date, close_date, notes, active, created_at, updated_at)"
+                " cost_basis, fees_pct, fund_fees_pct, fixed_fees, wrapper, tax_country, loan_principal, loan_rate, loan_monthly, open_date, close_date, notes, active, created_at, updated_at)"
                 " VALUES (:id,:owner,:name,:asset_class,:institution,:currency,:valuation_mode,:cost_basis,"
-                " :fees_pct,:wrapper,:tax_country,:loan_principal,:loan_rate,:loan_monthly,:open_date,:close_date,:notes,:active,:created_at,:updated_at)",
-                {**a, "owner": username, "fees_pct": a.get("fees_pct"), "wrapper": a.get("wrapper"),
+                " :fees_pct,:fund_fees_pct,:fixed_fees,:wrapper,:tax_country,:loan_principal,:loan_rate,:loan_monthly,:open_date,:close_date,:notes,:active,:created_at,:updated_at)",
+                {**a, "owner": username, "fees_pct": a.get("fees_pct"),
+                 "fund_fees_pct": a.get("fund_fees_pct"), "fixed_fees": a.get("fixed_fees"), "wrapper": a.get("wrapper"),
                  "tax_country": a.get("tax_country") or "",
                  "loan_principal": a.get("loan_principal", 0), "loan_rate": a.get("loan_rate", 0),
                  "loan_monthly": a.get("loan_monthly", 0)},
