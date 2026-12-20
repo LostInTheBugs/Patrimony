@@ -2,6 +2,18 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.030] — 2026-12-21
+
+### Fixed
+
+- **Crypto wallets**: between local midnight and UTC midnight (00:00–01:00
+  in Paris in winter, 00:00–02:00 in summer), the crypto account did not
+  get its value for the current day, because the last scan time and the
+  wallet series are stored in UTC and were compared with the local date.
+  The scan is now compared by its local date and the series' last day is
+  accepted when it is today in UTC. The two tests that failed in that
+  window now pass in any time zone.
+
 ## [2026.12.029] — 2026-12-20
 
 ### Added

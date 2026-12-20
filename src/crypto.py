@@ -282,6 +282,23 @@ def now_iso() -> str:
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def local_date_of(ts: str | None) -> str:
+    """Renvoie la date LOCALE (AAAA-MM-JJ) d'un horodatage now_iso() stocké en UTC.
+
+    Les dates de valorisation sont locales : comparer le préfixe UTC à la date
+    du jour est faux entre minuit local et le décalage UTC.
+    """
+    if not ts:
+        return ""
+    try:
+        dt = datetime.datetime.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        return ts[:10]
+    if ts.endswith("Z") or len(ts) == 19:
+        dt = dt.replace(tzinfo=datetime.timezone.utc).astimezone()
+    return dt.strftime("%Y-%m-%d")
+
+
 def is_evm_address(s: str) -> bool:
     return bool(s and _EVM_RE.match(s.strip()))
 
@@ -1299,11 +1316,12 @@ def refresh_integration(conn, owner: str, today: date | None = None) -> dict:
         today_v = None
         today_cost = None
         last_r = None
+        utc_today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
         # point « aujourd'hui » : la VALEUR SCANNÉE fait foi (balances
         # on-chain) si le wallet a été rafraîchi aujourd'hui ; sinon le
         # dernier jour de série (refresh du jour) ; jamais de point futur.
         scan_v = (w["last_value_usd"] or 0.0) if w["last_value_usd"] else None
-        if scan_v is not None and (w["last_refresh"] or "")[:10] == today.isoformat():
+        if scan_v is not None and local_date_of(w["last_refresh"]) == today.isoformat():
             today_v = round(scan_v, 2)
             today_cost = w["last_cost_usd"] or None
         if today_v is None:
@@ -1311,7 +1329,9 @@ def refresh_integration(conn, owner: str, today: date | None = None) -> dict:
                 "SELECT date, value_usd, cost_usd FROM cw_history WHERE wallet_id=?"
                 " AND token_symbol IS NULL ORDER BY date DESC LIMIT 1",
                 (w["id"],)).fetchone()
-            if last_r and last_r["date"] == today.isoformat():
+            # la série est datée en UTC : entre minuit local et minuit UTC,
+            # son dernier jour est la veille en date locale
+            if last_r and last_r["date"] in (today.isoformat(), utc_today):
                 today_v = last_r["value_usd"]
                 today_cost = last_r["cost_usd"]
         # grille fin de mois (mois passés)
