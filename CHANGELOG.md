@@ -2,6 +2,32 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.027] — 2026-12-20
+
+### Added
+
+- **Planned vs actual** (new page « Prévu / réel », after Household cash
+  flow): compares what the plan announced — active recurring income and
+  expense rules (Income page) and loan repayments, insurance included —
+  with what was actually recorded over the last 3, 6 or 12 months. Each
+  planned payment is matched to at most one operation (same account and
+  type, ± 10 days, ± 20 days for quarterly or yearly rules, ± 50 % of the
+  amount; loans: expense or withdrawal on any of the holder's accounts,
+  ± 5 %) and gets a status: on plan (gap ≤ 5 %, loans 2 %, at least €1),
+  different amount, missing, not due yet, or not tracked when the account
+  has no recorded operation in the period (loans: no repayment found), in
+  which case it is left out of the planned totals. The page shows income
+  received vs planned, expenses and loans vs planned, the resulting gap on
+  savings, the share of payments on plan and of actual flows that were
+  planned, two monthly charts (planned, actual, unplanned), every item with
+  a timeline of its payments, and the operations that match no planned
+  payment. When the last two matched payments of a rule differ in the same
+  direction, the page suggests the new amount (median of the last three)
+  and can update the rule in one click after confirmation (own rules only).
+  The plan is not stored over time: the current rules are applied to past
+  months (a rule whose next date is in the past starts on that date).
+  Family view and member view supported. API: `GET /api/reconcile?months=`.
+
 ## [2026.12.026] — 2026-12-20
 
 ### Added
