@@ -60,6 +60,12 @@ class, multi-year history) is hosted for review:
   ratio, per-member breakdown, loans ending soon and a warning when a
   recurring expense duplicates a loan repayment, exposed via
   `GET /api/household`
+- **Planned vs actual**: the planned recurring income, expenses and loan
+  repayments of the last 3, 6 or 12 months matched one by one with the
+  recorded operations — on plan, different amount, missing, not due yet or
+  not tracked — with the monthly gap on income, outgoings and savings,
+  operations nobody planned, and a one-click update of a rule whose amount
+  no longer matches reality, exposed via `GET /api/reconcile`
 - **Target allocation**: desired split of gross wealth by asset class
   (classes such as the main home can be left out of the base), gap to the
   target per class in points and euros with a tolerance band, overall
