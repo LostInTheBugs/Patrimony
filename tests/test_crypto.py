@@ -312,7 +312,7 @@ def test_overview_and_tokens_rows():
 
 # ---------------------------------------------------------------- réseau mocké
 
-def _fake_scan_portfolio(address):
+def _fake_scan_portfolio(address, fallback=None):
     """Scan déterministe (monkeypatch de crypto.scan_portfolio)."""
     return {
         "address": address, "total_usd": 3100.0,
@@ -680,7 +680,7 @@ def test_refresh_wallet_keeps_tokens_of_failed_chains(monkeypatch):
     c.commit()
     seen = {}
 
-    def fake_scan(addr):
+    def fake_scan(addr, fallback=None):
         return {"address": addr, "total_usd": 0.0, "tokens": [], "token_count": 0,
                 "chain_count": 0, "chains": {},
                 "errors": [{"chain": "ethereum", "error": "réponse vide"}]}
@@ -713,7 +713,7 @@ def test_refresh_wallet_all_chains_failed_keeps_last_value(monkeypatch):
     wid = _wallet(c)
     c.execute("UPDATE cw_wallets SET last_value_usd=500 WHERE id=?", (wid,))
     c.commit()
-    monkeypatch.setattr(crypto, "scan_portfolio", lambda a: {
+    monkeypatch.setattr(crypto, "scan_portfolio", lambda a, fallback=None: {
         "address": a, "total_usd": 0.0, "tokens": [], "token_count": 0, "chain_count": 0,
         "chains": {}, "errors": [{"chain": ch, "error": "x"} for ch in crypto.CHAINS]})
     for f in ("fetch_transfers", "fetch_native_movements", "fetch_prices_and_enrich",
@@ -723,3 +723,50 @@ def test_refresh_wallet_all_chains_failed_keeps_last_value(monkeypatch):
     crypto.refresh_wallet(c, "alice", wid)
     assert c.execute("SELECT last_value_usd FROM cw_wallets WHERE id=?",
                      (wid,)).fetchone()[0] == 500
+
+
+def test_rpc_scan_chain_native_and_known_tokens(monkeypatch):
+    """2026.12.040 : repli nœud public — natif + balanceOf des jetons connus."""
+    addr = "0x" + "ab" * 20
+    usdc, spam, empty = "0x" + "a0" * 20, "0x" + "c1" * 20, "0x" + "d2" * 20
+    calls = []
+
+    def fake_rpc(urls, method, params, timeout=12.0):
+        calls.append((method, params[0] if method == "eth_call" else None))
+        if method == "eth_getBalance":
+            return hex(2 * 10 ** 17)
+        to, data = params[0]["to"], params[0]["data"]
+        if data == crypto._SEL_DECIMALS:
+            return hex(6)
+        assert data.startswith(crypto._SEL_BALANCE_OF) and data.endswith("ab" * 20)
+        return hex(1500 * 10 ** 6) if to == usdc else "0x0"
+    monkeypatch.setattr(crypto, "_rpc_call", fake_rpc)
+    r = crypto.rpc_scan_chain("ethereum", addr, [
+        {"token_addr": usdc, "token_symbol": "USDC", "token_name": "USD Coin"},
+        {"token_addr": empty, "token_symbol": "DAI"},
+        {"token_addr": "pas-une-adresse", "token_symbol": "X"}])
+    assert r["error"] is None
+    assert [(t["symbol"], t["decimals"], t["balance_raw"]) for t in r["tokens"]] == [
+        ("ETH", 18, str(2 * 10 ** 17)), ("USDC", 6, str(1500 * 10 ** 6))]
+    assert crypto.rpc_scan_chain("zora", addr, [])["error"]
+
+
+def test_scan_portfolio_uses_fallback_for_failed_chains(monkeypatch):
+    def fake_scan_chain(chain, host, address):
+        if chain == "ethereum":
+            return {"chain": chain, "tokens": [], "error": "réponse vide"}
+        return {"chain": chain, "tokens": [], "error": None}
+    monkeypatch.setattr(crypto, "_scan_chain", fake_scan_chain)
+    monkeypatch.setattr(crypto, "_fetch_defillama_current_prices", lambda q: {})
+
+    def fb(chain, address):
+        return {"chain": chain, "error": None, "tokens": [{
+            "name": "USD Coin", "symbol": "USDC", "decimals": 6,
+            "balance_raw": str(25 * 10 ** 6), "usd_price": 1.0, "type": "ERC-20",
+            "contract_address": "0x" + "a0" * 20, "category": "wallet", "chain": chain}]}
+    r = crypto.scan_portfolio("0x" + "ab" * 20, fallback=fb)
+    assert r["errors"] == [] and r["via_rpc"] == ["ethereum"]
+    assert r["total_usd"] == 25 and r["tokens"][0]["symbol"] == "USDC"
+    # sans repli : l'erreur reste
+    r = crypto.scan_portfolio("0x" + "ab" * 20)
+    assert r["errors"] == [{"chain": "ethereum", "error": "réponse vide"}]

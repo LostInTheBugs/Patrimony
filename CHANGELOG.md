@@ -2,6 +2,18 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.040] — 2026-12-21
+
+### Added
+
+- **Crypto wallets — public node fallback**: when a chain's Blockscout
+  explorer does not answer (Cloudflare challenge on Ethereum, Base, Arbitrum
+  and Polygon, Linea explorer gone), the scan now reads the balances from a
+  public JSON-RPC node (publicnode.com, then the chain's official endpoint):
+  native coin with `eth_getBalance`, and `balanceOf` for every token already
+  seen in the wallet's transfers. Prices still come from DefiLlama. A token
+  received without any known transfer is not seen on those chains.
+
 ## [2026.12.039] — 2026-12-21
 
 ### Fixed

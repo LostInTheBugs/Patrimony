@@ -476,14 +476,116 @@ def _llama_native_key(chain: str, sym: str) -> str | None:
     return f"coingecko:{cg}"
 
 
-def scan_portfolio(address: str) -> dict:
+# Nœuds publics (JSON-RPC) — repli quand l'explorateur Blockscout d'une
+# chaîne ne répond pas (défi anti-robot Cloudflare en 403, DNS…) : soldes
+# natifs + balanceOf des jetons déjà vus dans les transferts du wallet
+# (2026.12.040). Essayés dans l'ordre.
+RPC_URLS = {
+    "ethereum": ["https://ethereum-rpc.publicnode.com", "https://eth.llamarpc.com"],
+    "base":     ["https://base-rpc.publicnode.com", "https://mainnet.base.org"],
+    "arbitrum": ["https://arbitrum-one-rpc.publicnode.com", "https://arb1.arbitrum.io/rpc"],
+    "polygon":  ["https://polygon-bor-rpc.publicnode.com", "https://polygon-rpc.com"],
+    "linea":    ["https://linea-rpc.publicnode.com", "https://rpc.linea.build"],
+    "optimism": ["https://optimism-rpc.publicnode.com", "https://mainnet.optimism.io"],
+    "gnosis":   ["https://gnosis-rpc.publicnode.com", "https://rpc.gnosischain.com"],
+    "scroll":   ["https://scroll-rpc.publicnode.com", "https://rpc.scroll.io"],
+}
+_SEL_BALANCE_OF = "0x70a08231"
+_SEL_DECIMALS = "0x313ce567"
+_MAX_RPC_TOKENS = 200
+
+
+def _rpc_call(urls: list[str], method: str, params: list, timeout: float = 12.0):
+    """Appel JSON-RPC sur le premier nœud qui répond. Lève RuntimeError sinon."""
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method,
+                       "params": params}).encode()
+    last = None
+    for url in urls:
+        try:
+            req = urllib.request.Request(url, data=body, headers={
+                **UA, "Content-Type": "application/json", "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            if "error" in data:
+                last = str(data["error"])[:100]
+                continue
+            return data.get("result")
+        except Exception as e:  # nœud suivant
+            last = str(e)[:100]
+    raise RuntimeError(last or "aucun nœud")
+
+
+def _hex_int(x) -> int:
+    try:
+        return int(str(x or "0x0"), 16)
+    except ValueError:
+        return 0
+
+
+def rpc_scan_chain(chain: str, address: str, known: list[dict]) -> dict:
+    """Soldes d'une chaîne via nœud public : monnaie native + balanceOf de
+    chaque jeton `known` ({token_addr, token_symbol, token_name}). Même
+    format que _scan_chain. BLOQUANT."""
+    urls = RPC_URLS.get(chain)
+    if not urls:
+        return {"chain": chain, "tokens": [], "error": "pas de nœud public"}
+    tokens = []
+    try:
+        wei = _hex_int(_rpc_call(urls, "eth_getBalance", [address, "latest"]))
+    except Exception as e:
+        return {"chain": chain, "tokens": [], "error": f"rpc: {e}"[:100]}
+    if wei > 0:
+        meta = NATIVE_COIN.get(chain, {"name": "Native", "symbol": "?"})
+        tokens.append({"name": meta["name"], "symbol": meta["symbol"], "decimals": 18,
+                       "balance_raw": str(wei), "usd_price": 0.0, "type": "native",
+                       "contract_address": "", "category": "wallet", "chain": chain})
+    owner_arg = "0" * 24 + address.lower().replace("0x", "")
+    for k in known[:_MAX_RPC_TOKENS]:
+        contract = (k.get("token_addr") or "").lower()
+        sym = k.get("token_symbol") or "?"
+        if not is_evm_address(contract) or _is_spam(sym):
+            continue
+        try:
+            raw = _hex_int(_rpc_call(urls, "eth_call", [
+                {"to": contract, "data": _SEL_BALANCE_OF + owner_arg}, "latest"]))
+            if raw <= 0:
+                continue
+            dec = _hex_int(_rpc_call(urls, "eth_call", [
+                {"to": contract, "data": _SEL_DECIMALS}, "latest"])) or 18
+        except Exception:
+            continue
+        tokens.append({"name": k.get("token_name") or sym, "symbol": sym,
+                       "decimals": min(int(dec), 36), "balance_raw": str(raw),
+                       "usd_price": 0.0, "type": "ERC-20", "contract_address": contract,
+                       "category": "wallet", "chain": chain})
+    return {"chain": chain, "tokens": tokens, "error": None, "via": "rpc"}
+
+
+def scan_portfolio(address: str, fallback=None) -> dict:
     """Portfolio courant d'une adresse : 21+ chaînes parallèles + prix
     courants DefiLlama pour les jetons non évalués. Retourne {tokens,
-    total_usd, chain_totals, chain_count, token_count, errors}."""
+    total_usd, chain_totals, chain_count, token_count, errors, via_rpc}.
+
+    `fallback(chain, address)` (facultatif) est appelé pour chaque chaîne
+    dont l'explorateur a échoué ; s'il renvoie un résultat sans erreur, il
+    remplace celui de l'explorateur."""
     address = _norm_addr(address)
     with ThreadPoolExecutor(max_workers=8) as ex:
         futures = {ex.submit(_scan_chain, c, h, address): c for c, h in CHAINS.items()}
         results = [f.result(timeout=120) for f in futures]
+    via_rpc = []
+    if fallback is not None:
+        for i, r in enumerate(results):
+            if not r.get("error"):
+                continue
+            try:
+                alt = fallback(r["chain"], address)
+            except Exception as e:
+                log.warning("cw rpc %s: %s", r["chain"], e)
+                alt = None
+            if alt and not alt.get("error"):
+                results[i] = alt
+                via_rpc.append(r["chain"])
 
     items = []
     total = 0.0
@@ -551,6 +653,7 @@ def scan_portfolio(address: str) -> dict:
         "chains": {c: round(v, 2) for c, v in
                    sorted(chain_totals.items(), key=lambda x: x[1], reverse=True)},
         "errors": errors,
+        "via_rpc": via_rpc,
     }
 
 # ═══════════════════════════════════════════════════════════════════
@@ -1458,7 +1561,15 @@ def refresh_wallet(conn, owner: str, wallet_id: int,
     # 1) scan portfolio courant — la VALEUR COURANTE fait foi (balances
     # réelles on-chain) ; l'historique reconstruit reste une estimation
     _state_set(owner, wallet_id=wallet_id, step="scan")
-    scan = scan_portfolio(w["address"])
+    def _rpc_fallback(chain, address):
+        known = [dict(r) for r in conn.execute(
+            "SELECT token_addr, MAX(token_symbol) AS token_symbol,"
+            " MAX(token_name) AS token_name FROM cw_transfers"
+            " WHERE wallet_id=? AND chain=? AND token_addr<>'' GROUP BY token_addr",
+            (wallet_id, chain)).fetchall()]
+        return rpc_scan_chain(chain, address, known)
+
+    scan = scan_portfolio(w["address"], fallback=_rpc_fallback)
     # Une chaîne en ERREUR (explorateur injoignable, défi anti-robot
     # Cloudflare en 403, réponse non JSON…) n'est PAS une chaîne vide : on
     # garde ses jetons du scan précédent au lieu de les remettre à 0
@@ -1497,7 +1608,7 @@ def refresh_wallet(conn, owner: str, wallet_id: int,
                     wallet_id, ",".join(failed), len(kept))
     report["scan"] = {"total_usd": total, "tokens": len(rows),
                       "chains": scan["chain_count"], "errors": scan["errors"],
-                      "kept_from_previous": len(kept)}
+                      "kept_from_previous": len(kept), "via_rpc": scan.get("via_rpc", [])}
     scan_tokens = list(scan["tokens"]) + [
         {**k, "contract_address": k["token_addr"]} for k in kept]
     # 2) transferts manquants
