@@ -663,3 +663,63 @@ def test_ensure_fx_usd_keeps_old_rate_when_ecb_down(monkeypatch):
     assert crypto._ensure_fx_usd(c, datetime.date(2026, 12, 21)) is True
     c2 = _conn()
     assert crypto._ensure_fx_usd(c2, datetime.date(2026, 12, 21)) is False
+
+
+def test_refresh_wallet_keeps_tokens_of_failed_chains(monkeypatch):
+    """2026.12.039 : une chaîne en erreur (403 Cloudflare, DNS…) n'est pas
+    vide — ses jetons du scan précédent sont gardés, la valeur ne tombe pas à 0."""
+    c = _conn()
+    wid = _wallet(c)
+    c.execute("INSERT INTO cw_scans (wallet_id, owner, scanned_at, chain, symbol, name,"
+              " category, token_addr, balance, usd_price, usd_value) VALUES"
+              " (?, 'alice', '2026-12-01T00:00:00Z', 'ethereum', 'USDC', 'USD Coin',"
+              " 'stable', '0xa0b8', 1000, 1, 1000),"
+              " (?, 'alice', '2026-12-01T00:00:00Z', 'base', 'ETH', 'Ether',"
+              " 'wallet', '', 0.1, 3000, 300)", (wid, wid))
+    c.execute("UPDATE cw_wallets SET last_value_usd=1300 WHERE id=?", (wid,))
+    c.commit()
+    seen = {}
+
+    def fake_scan(addr):
+        return {"address": addr, "total_usd": 0.0, "tokens": [], "token_count": 0,
+                "chain_count": 0, "chains": {},
+                "errors": [{"chain": "ethereum", "error": "réponse vide"}]}
+    monkeypatch.setattr(crypto, "scan_portfolio", fake_scan)
+    monkeypatch.setattr(crypto, "fetch_transfers", lambda *a, **k: {})
+    monkeypatch.setattr(crypto, "fetch_native_movements", lambda *a, **k: {})
+    monkeypatch.setattr(crypto, "fetch_prices_and_enrich", lambda *a, **k: {})
+    monkeypatch.setattr(crypto, "refresh_integration", lambda *a, **k: {"ok": True})
+
+    def fake_rebuild(conn, owner, wallet_id, items):
+        seen["items"] = items
+        return {}
+    monkeypatch.setattr(crypto, "rebuild_wallet_series", fake_rebuild)
+
+    rep = crypto.refresh_wallet(c, "alice", wid)
+    assert rep["scan"]["kept_from_previous"] == 1
+    w = c.execute("SELECT last_value_usd, scan_errors FROM cw_wallets WHERE id=?",
+                  (wid,)).fetchone()
+    # ethereum en erreur : USDC gardé ; base a répondu « vide » : ETH retiré
+    assert w["last_value_usd"] == 1000 and w["scan_errors"] == "ethereum"
+    rows = c.execute("SELECT chain, symbol FROM cw_scans WHERE wallet_id=?", (wid,)).fetchall()
+    assert [(r["chain"], r["symbol"]) for r in rows] == [("ethereum", "USDC")]
+    assert [t["symbol"] for t in seen["items"]] == ["USDC"]
+    ov = crypto.wallets_rows(c, ["alice"])[0]
+    assert ov["scan_errors"] == ["ethereum"]
+
+
+def test_refresh_wallet_all_chains_failed_keeps_last_value(monkeypatch):
+    c = _conn()
+    wid = _wallet(c)
+    c.execute("UPDATE cw_wallets SET last_value_usd=500 WHERE id=?", (wid,))
+    c.commit()
+    monkeypatch.setattr(crypto, "scan_portfolio", lambda a: {
+        "address": a, "total_usd": 0.0, "tokens": [], "token_count": 0, "chain_count": 0,
+        "chains": {}, "errors": [{"chain": ch, "error": "x"} for ch in crypto.CHAINS]})
+    for f in ("fetch_transfers", "fetch_native_movements", "fetch_prices_and_enrich",
+              "rebuild_wallet_series"):
+        monkeypatch.setattr(crypto, f, lambda *a, **k: {})
+    monkeypatch.setattr(crypto, "refresh_integration", lambda *a, **k: {"ok": True})
+    crypto.refresh_wallet(c, "alice", wid)
+    assert c.execute("SELECT last_value_usd FROM cw_wallets WHERE id=?",
+                     (wid,)).fetchone()[0] == 500

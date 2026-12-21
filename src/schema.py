@@ -412,6 +412,8 @@ def schema_data(conn: sqlite3.Connection) -> None:
         ("loan_monthly", "ALTER TABLE accounts ADD COLUMN loan_monthly REAL NOT NULL DEFAULT 0"),
         ("area_m2", "ALTER TABLE accounts ADD COLUMN area_m2 REAL"),
         ("price_m2", "ALTER TABLE accounts ADD COLUMN price_m2 REAL"),
+        # wallets crypto (2026.12.039) : chaînes en erreur au dernier scan
+        ("scan_errors", "ALTER TABLE cw_wallets ADD COLUMN scan_errors TEXT DEFAULT ''"),
         ("resale_value", "ALTER TABLE tco_items ADD COLUMN resale_value REAL"),
         ("resale_date", "ALTER TABLE tco_items ADD COLUMN resale_date TEXT"),
     ):

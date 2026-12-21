@@ -2,7 +2,17 @@
 
 All notable changes to Patrimony are documented in this file.
 
-## [Unreleased]
+## [2026.12.039] — 2026-12-21
+
+### Fixed
+
+- **Crypto wallets — value dropping to 0 when an explorer is blocked**: a
+  chain whose explorer did not answer (Cloudflare anti-bot challenge in 403,
+  DNS failure, non-JSON page) was treated as empty, so the wallet showed 0
+  tokens and its current value fell to 0. The tokens of such a chain are now
+  kept from the previous scan, the last known value is kept when every chain
+  fails, and the wallet row shows « Explorateur injoignable : … » with the
+  chains concerned (new column `cw_wallets.scan_errors`).
 
 ### Added
 
