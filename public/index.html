@@ -499,7 +499,7 @@
       </div>
     </section>
 
-    <!-- ---------- ALERTES (2026.12.031) ---------- -->
+    <!-- ---------- ALERTES (2026.12.033) ---------- -->
     <section id="pageAlr" class="hidden">
       <div class="page-title"><h1>🔔 <span data-i18n="alrTitle">Alertes</span></h1>
         <span style="display:flex;gap:6px;flex-wrap:wrap">
@@ -4377,7 +4377,7 @@ async function pvrAdjustDo(i) {
   } catch (e) { const b = $('pvrErr'); if (b) { b.textContent = String((e && e.message) || e); b.style.display = 'block'; } }
 }
 
-/* ---------- alertes (2026.12.031) ---------- */
+/* ---------- alertes (2026.12.033) ---------- */
 let ALR = null, ALR_BRIEF = null, ALR_LAST_NEW = null, ALR_TIMER = null, ALR_PREFS = null;
 const ALR_KINDS = ['anomaly', 'due', 'allocation'];
 const ALR_POLL_MS = 10 * 60 * 1000;

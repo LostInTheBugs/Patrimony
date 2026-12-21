@@ -83,7 +83,7 @@ def export_data(conn, username: str, app_version: str) -> dict:
         # tableau des anomalies (2026.12.029) : anomalies marquées normales
         "anomaly_ignores": [dict(r) for r in conn.execute(
             "SELECT akey, created_at FROM anomaly_ignores WHERE owner=?", (username,)).fetchall()],
-        # alertes (2026.12.031) : réglages (l'état « nouveau » n'est pas exporté)
+        # alertes (2026.12.033) : réglages (l'état « nouveau » n'est pas exporté)
         "alert_prefs": _alert_prefs(conn, username),
     }
 
@@ -279,7 +279,7 @@ def do_import(conn, username: str, body: dict) -> str | None:
                     "INSERT OR IGNORE INTO anomaly_ignores (owner, akey, created_at) VALUES (?,?,?)",
                     (username, str(ig["akey"])[:300], ig.get("created_at")),
                 )
-        # alertes (2026.12.031) : réglages revalidés ; absents des fichiers anciens
+        # alertes (2026.12.033) : réglages revalidés ; absents des fichiers anciens
         ap = body.get("alert_prefs")
         if isinstance(ap, dict):
             from src import alerts

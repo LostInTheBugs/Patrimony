@@ -1,4 +1,4 @@
-"""Alertes — routes (2026.12.031).
+"""Alertes — routes (2026.12.033).
 
 GET  /api/alerts?brief=0        alertes de l'utilisateur connecté (moteur
                                 src.alerts) : anomalies selon la gravité
