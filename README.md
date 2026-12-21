@@ -127,6 +127,17 @@ class, multi-year history) is hosted for review:
   debt ratio, properties whose loan would exceed their value, months of
   expenses covered by cash, and how long it would take to get back to
   today's net worth; exposed via `GET /api/stress`
+- **Annual PDF report** (button on the Evolution page, pick the year): an
+  end-of-year « Bilan patrimonial » in French — net worth at the start and
+  end of the year, where the change comes from (deposits, withdrawals,
+  expenses, income, market, FX, debts, unexplained), split by asset class,
+  month by month, accounts that moved the most; household cash flow (income,
+  expenses, invested savings, per month and per member); fees (annual cost,
+  fees seen over 12 months, by type and by account, long-term shortfall);
+  goals (progress, status, required monthly saving). Follows the family /
+  member view; the current year stops at today. Built by a small built-in
+  PDF writer, no extra dependency; exposed via
+  `GET /api/report/annual?year=YYYY`
 - **Passive income tracking**: recurring rules (monthly/quarterly/yearly/
   custom), 12-month expected-income calendar, actual income chart
 - **Index comparison**: S&P 500, Nasdaq, MSCI World, STOXX 600, CAC 40,
