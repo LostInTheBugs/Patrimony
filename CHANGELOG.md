@@ -2,6 +2,14 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- `requirements-dev.txt` with the test dependencies (pytest, httpx, on top
+  of `requirements.txt`); the CI workflow and the README now use it, so a
+  test environment can be rebuilt without missing modules (openpyxl, httpx).
+
 ## [2026.12.038] — 2026-12-21
 
 ### Fixed
