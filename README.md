@@ -117,6 +117,16 @@ class, multi-year history) is hosted for review:
   protected accounts; settings in Settings → Alerts; exposed via
   `GET /api/alerts`, `POST /api/alerts/read`, `POST /api/alerts/dismiss`,
   `GET|PUT /api/alerts/prefs` and `POST /api/alerts/test`
+- **Stress tests**: what happens to your wealth if markets fall or interest
+  rates rise — an instant shock per asset class (stocks, crypto, real
+  estate, crowdfunding, precious metals…) and a rate rise applied to the
+  loans you tick as variable-rate, with five ready-made scenarios sized on
+  past episodes (2008-like crash, March 2020 flash crash, 2022 rate rise,
+  property crisis, crypto winter) or your own; shows net worth before and
+  after by class and by account, new loan repayments and extra interest,
+  debt ratio, properties whose loan would exceed their value, months of
+  expenses covered by cash, and how long it would take to get back to
+  today's net worth; exposed via `GET /api/stress`
 - **Passive income tracking**: recurring rules (monthly/quarterly/yearly/
   custom), 12-month expected-income calendar, actual income chart
 - **Index comparison**: S&P 500, Nasdaq, MSCI World, STOXX 600, CAC 40,

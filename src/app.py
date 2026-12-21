@@ -54,6 +54,7 @@ from src.routes.anomalies import router as anomalies_router
 from src.routes.alerts import router as alerts_router
 from src.routes.allocation import router as allocation_router
 from src.routes.events import router as events_router
+from src.routes.stress import router as stress_router
 from src.routes.tco import router as tco_router
 from src.routes.cw import router as cw_router
 from src.routes.markets import router as markets_router
@@ -242,6 +243,7 @@ app.include_router(anomalies_router)
 app.include_router(alerts_router)
 app.include_router(allocation_router)
 app.include_router(events_router)
+app.include_router(stress_router)
 app.include_router(tco_router)
 app.include_router(cw_router)
 app.include_router(markets_router)
