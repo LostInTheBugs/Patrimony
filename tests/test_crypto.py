@@ -33,6 +33,9 @@ def _fx(c: sqlite3.Connection, rate: float = 1.08) -> None:
         c.execute("INSERT OR IGNORE INTO fx_rates (ccy, rate_date, rate, source)"
                   " VALUES ('USD',?,?,'ecb')", (d.isoformat(), rate))
         d = datetime.date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+    # taux du jour : la conversion exige un taux récent (sinon fetch BCE)
+    c.execute("INSERT OR IGNORE INTO fx_rates (ccy, rate_date, rate, source)"
+              " VALUES ('USD',?,?,'ecb')", (datetime.date.today().isoformat(), rate))
     c.commit()
 
 
@@ -624,3 +627,39 @@ def test_local_date_of_utc_timestamp(monkeypatch):
     finally:
         monkeypatch.undo()
         time.tzset()
+
+
+def test_ensure_fx_usd_refreshes_stale_rate(monkeypatch):
+    """2026.12.038 : un taux USD vieux de plusieurs semaines déclenche un
+    fetch BCE (avant : n'importe quel taux suffisait → valeur EUR figée)."""
+    from src import fx
+    c = _conn()
+    c.execute("INSERT INTO fx_rates (ccy, rate_date, rate, source)"
+              " VALUES ('USD','2026-09-30',1.16,'ecb')")
+    calls = []
+
+    def fake_fetch(ua):
+        calls.append(1)
+        return [("USD", "2026-12-18", 1.05)]
+    monkeypatch.setattr(fx, "fetch_daily", fake_fetch)
+    today = datetime.date(2026, 12, 21)
+    assert crypto._ensure_fx_usd(c, today) is True
+    assert calls == [1]
+    assert fx.lookup(c, "USD", today.isoformat())["rate"] == 1.05
+    # taux de vendredi un lundi : récent, pas de nouvel appel
+    assert crypto._ensure_fx_usd(c, today) is True
+    assert calls == [1]
+
+
+def test_ensure_fx_usd_keeps_old_rate_when_ecb_down(monkeypatch):
+    from src import fx
+    c = _conn()
+    c.execute("INSERT INTO fx_rates (ccy, rate_date, rate, source)"
+              " VALUES ('USD','2026-09-30',1.16,'ecb')")
+
+    def boom(ua):
+        raise OSError("down")
+    monkeypatch.setattr(fx, "fetch_daily", boom)
+    assert crypto._ensure_fx_usd(c, datetime.date(2026, 12, 21)) is True
+    c2 = _conn()
+    assert crypto._ensure_fx_usd(c2, datetime.date(2026, 12, 21)) is False

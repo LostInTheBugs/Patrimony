@@ -242,6 +242,20 @@ def _due_leases(conn, owners, today, horizon, out):
                                              "rent": c["rent_monthly"]})
 
 
+def _cf_initial_delay(p: dict, today: date) -> int:
+    """Jours écoulés depuis l'échéance initiale (début + durée), 0 si inconnue ou future."""
+    from src.crowdfund import add_months, parse_date
+    start = parse_date(p.get("start_date"))
+    months = p.get("duration_months")
+    if start is None or not months:
+        return 0
+    try:
+        initial = add_months(start, int(months))
+    except (TypeError, ValueError):
+        return 0
+    return max(0, (today - initial).days)
+
+
 def _due_crowdfunding(conn, owners, today, horizon, out):
     from src.crowdfund import project_computed
     ph = ",".join("?" * len(owners))
@@ -255,6 +269,13 @@ def _due_crowdfunding(conn, owners, today, horizon, out):
         params = {"platform": p.get("platform") or "", "name": p["name"]}
         if p["status"] == "retard" or p["is_late"]:
             days = p["days_delayed"]
+            end = p.get("expected_end_date")
+            if not days:
+                # Statut « retard » posé par la plateforme : l'échéance affichée
+                # est souvent déjà reportée (donc dans le futur). Le retard se
+                # mesure alors depuis l'échéance initiale du contrat (début +
+                # durée) ; sans elle, on ne chiffre pas le retard.
+                days = _cf_initial_delay(p, today)
             ls = p.get("late_severity")
             if ls == "critique" or days > CF_LATE_HIGH_DAYS:
                 sev = "high"
@@ -263,8 +284,8 @@ def _due_crowdfunding(conn, owners, today, horizon, out):
             else:
                 sev = "medium"
             out.add("cf_late", "due", sev, f"cf_late:{p['id']}", **base,
-                    date_=p.get("expected_end_date"), amount=due,
-                    params={**params, "days": days})
+                    date_=end, amount=due,
+                    params={**params, "days": days or None})
             continue
         exp = p.get("expected_end_date")
         if not exp:

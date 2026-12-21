@@ -2,6 +2,28 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.038] — 2026-12-21
+
+### Fixed
+
+- **Alerts — crowdfunding delays**: a project the platform marks as late but
+  whose due date was postponed (now in the future) was shown as « en retard
+  de 0 jours ». The delay is now counted from the initial due date (start +
+  duration); when the duration is unknown the alert says « en retard selon la
+  plateforme, échéance reportée au … ». The « Échéances » card also shows how
+  many of them are overdue.
+- **Tax forecast — La Première Brique interest**: this platform folds the
+  interest into its « Remboursement mensualité » operations, so it was never
+  counted. Gross interest is now derived from the tax withheld at source
+  (« Prélèvement IR » / 12.8 %, or « CSG/CRDS » / social charges rate when
+  exempt from the flat-rate withholding).
+- **Crypto wallets — frozen EUR value**: the USD→EUR rate used to convert a
+  wallet was refreshed only when no rate at all was stored, so a dollar
+  wallet was converted at the same, months-old rate (anomaly « Valeur
+  figée »). A rate older than 4 days now triggers an ECB refresh, with the
+  last known rate as fallback. Past month-ends keep the old rate until
+  « Taux historiques » (Settings) is run.
+
 ## [2026.12.037] — 2026-12-21
 
 ### Added

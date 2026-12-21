@@ -7,7 +7,9 @@ avec les revenus déjà programmés :
 - **revenus du capital** de l'année (opérations ``income`` datées de l'année,
   converties en EUR au taux du jour) selon la classe du compte :
   bourse → dividendes, épargne et crowdfunding → intérêts (plus les revenus
-  importés des plateformes de crowdfunding), immobilier → loyers ; plus les
+  importés des plateformes de crowdfunding ; pour La Première Brique, qui ne
+  les isole pas, intérêts bruts déduits des retenues à la source PFNL/PS),
+  immobilier → loyers ; plus les
   loyers encaissés du module Location (``loc_payments``, rattachés au bien
   loué) ;
 - **plus-values réalisées** : chaque retrait (``withdrawal``) de l'année sur un
@@ -406,6 +408,33 @@ def forecast(conn, owners: list[str], settings: dict, today: date | None = None,
         a = accs.get(r["account_id"])
         if a is not None:
             add("interest", a, float(r["amount"] or 0))
+
+    # 4b) La Première Brique : les intérêts sont fondus dans les opérations
+    # « Remboursement mensualité » (capital + intérêts), sans ligne « Revenus ».
+    # La plateforme retient à la source le PFNL (« Prélèvement IR », 12,8 %) et
+    # les PS (« CSG/CRDS ») sur les seuls intérêts : intérêts bruts du jour =
+    # PFNL / taux PFNL, ou à défaut (dispense de PFNL) CSG-CRDS / taux PS.
+    lpb_days: dict[tuple, dict] = {}
+    for r in conn.execute(
+            "SELECT o.op_date, o.type, o.amount, p.account_id FROM cf_operations o"
+            " JOIN cf_platforms p ON p.owner=o.owner AND p.platform=o.platform"
+            f" WHERE o.owner IN ({ph}) AND o.platform='lapremierebrique'"
+            " AND o.status IN ('Validée','Réussi') AND o.amount < 0"
+            " AND (o.type LIKE 'Prélèvement IR%' OR o.type LIKE 'CSG%')"
+            " AND substr(o.op_date,1,10) BETWEEN ? AND ?", [*owners, y0, upto]):
+        d = lpb_days.setdefault((r["account_id"], (r["op_date"] or "")[:10]), {"ir": 0.0, "ps": 0.0})
+        d["ir" if r["type"].startswith("Prélèvement IR") else "ps"] += -float(r["amount"] or 0)
+    for (aid, _d), w in sorted(lpb_days.items(), key=lambda kv: (kv[0][0] or 0, kv[0][1])):
+        a = accs.get(aid)
+        if a is None:
+            continue
+        if w["ir"] > 0 and rules["fr"]["rcm_pfu_ir"]:
+            gross = w["ir"] / rules["fr"]["rcm_pfu_ir"]
+        elif w["ps"] > 0 and rules["fr"]["rcm_ps"]:
+            gross = w["ps"] / rules["fr"]["rcm_ps"]
+        else:
+            continue
+        add("interest", a, round(gross, 2))
 
     # 5) plus-values réalisées (retraits de l'année)
     gains_rows, gain_groups, warn_global = [], {}, []

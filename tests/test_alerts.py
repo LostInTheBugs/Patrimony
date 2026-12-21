@@ -315,3 +315,29 @@ def test_family_pref_for_admin(admin_c):
     assert any(x["owner"] == "alr08" for x in d["items"])
     _put_prefs(admin_c, family=False)
     assert not any(x["owner"] == "alr08" for x in _get(admin_c)["items"])
+
+
+def test_cf_late_status_measured_from_initial_due_date(admin_c):
+    """2026.12.038 : statut « retard » de la plateforme avec échéance reportée
+    dans le futur → retard compté depuis l'échéance initiale (début + durée),
+    plus jamais « en retard de 0 jours »."""
+    c = _new_member(admin_c, "alr_cfl")
+    now = _dt.datetime.now().isoformat()
+    q = ("INSERT INTO cf_projects (owner, platform, name, invested, rate, duration_months,"
+         " start_date, expected_end_date, status, created_at, updated_at)"
+         " VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+    start = TODAY - timedelta(days=1000)
+    _sql(q, ("alr_cfl", "lapremierebrique", "Reporté", 1000, 10, 24, start.isoformat(),
+             (TODAY + timedelta(days=200)).isoformat(), "retard", now, now))
+    # statut retard sans durée connue : retard non chiffré
+    _sql(q, ("alr_cfl", "lapremierebrique", "Sans durée", 1000, 10, 0,
+             (TODAY - timedelta(days=100)).isoformat(),
+             (TODAY + timedelta(days=90)).isoformat(), "retard", now, now))
+    d = _get(c)
+    late = {x["account"]: x for x in d["items"] if x["code"] == "cf_late"}
+    from src.crowdfund import add_months
+    exp_days = (TODAY - add_months(start, 24)).days
+    assert late["Reporté"]["params"]["days"] == exp_days
+    assert late["Reporté"]["severity"] == "high"              # > 180 jours
+    assert late["Reporté"]["date"] == (TODAY + timedelta(days=200)).isoformat()
+    assert late["Sans durée"]["params"]["days"] is None
