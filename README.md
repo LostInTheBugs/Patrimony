@@ -127,6 +127,19 @@ class, multi-year history) is hosted for review:
   debt ratio, properties whose loan would exceed their value, months of
   expenses covered by cash, and how long it would take to get back to
   today's net worth; exposed via `GET /api/stress`
+- **Tax forecast** (page « Fiscalité »): the French and Luxembourg tax for
+  the current calendar year on what is already entered — dividends,
+  interest (savings, crowdfunding platforms), rents (leases module and
+  property accounts) and gains on this year's withdrawals from securities,
+  PEA, life insurance and crypto accounts (proportional gain share, taxed by
+  the existing tax engine at the withdrawal date) — plus a forecast to
+  31 December with the recurring income and lease rents still to come.
+  Flat tax or progressive-scale option (France), micro-foncier, life
+  insurance annual allowance, crypto €305 threshold, LU 50 % dividend
+  exemption + €1,500 exempt band, RELIBI 20 %; shows what is left out
+  (PEA/life insurance income, salaries, accounts without a tax country).
+  Behind the same consent wall as the per-asset estimate; exposed via
+  `GET /api/tax-forecast`
 - **Annual PDF report** (button on the Evolution page, pick the year): an
   end-of-year « Bilan patrimonial » in French — net worth at the start and
   end of the year, where the change comes from (deposits, withdrawals,

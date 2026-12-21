@@ -56,6 +56,7 @@ from src.routes.report import router as report_router
 from src.routes.allocation import router as allocation_router
 from src.routes.events import router as events_router
 from src.routes.stress import router as stress_router
+from src.routes.tax_forecast import router as tax_forecast_router
 from src.routes.tco import router as tco_router
 from src.routes.cw import router as cw_router
 from src.routes.markets import router as markets_router
@@ -246,6 +247,7 @@ app.include_router(report_router)
 app.include_router(allocation_router)
 app.include_router(events_router)
 app.include_router(stress_router)
+app.include_router(tax_forecast_router)
 app.include_router(tco_router)
 app.include_router(cw_router)
 app.include_router(markets_router)

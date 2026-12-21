@@ -92,4 +92,17 @@ FR_2026 = {
     "crypto_sursis_echange": True,      # échanges crypto→crypto non taxables
     # Frais d'acquisition déductibles : INCONFIRMÉ → non déduits (assumption).
     "crypto_frais_acquisition_note": "déductibilité INCONFIRMÉE — non déduits",
+
+    # --- Revenus de l'année (fiscalité prévisionnelle, 2026.12.037) ---
+    # Dividendes et intérêts (obligations, comptes à terme, crowdfunding) :
+    # PFU 12,8 % + PS 18,6 % ; option barème (2OP, globale) : dividendes
+    # abattus de 40 % pour l'IR seulement, PS sur le brut.
+    "rcm_pfu_ir": 0.128,
+    "rcm_ps": 0.186,
+    "div_abattement_2op": 0.40,
+    # Revenus fonciers (location nue) : PS 17,2 % (hors hausse LFSS 2026) ;
+    # micro-foncier si loyers bruts ≤ 15 000 € : abattement 30 % (IR et PS).
+    "foncier_ps": 0.172,
+    "micro_foncier_seuil": 15000.0,
+    "micro_foncier_abattement": 0.30,
 }

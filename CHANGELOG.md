@@ -2,6 +2,40 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.037] — 2026-12-21
+
+### Added
+
+- **Tax forecast** (new page « Fiscalité », after Stress tests): estimated
+  French and Luxembourg tax for the current calendar year on the income and
+  gains already entered, and a forecast to 31 December.
+  - Income of the year by account class: securities → dividends, savings and
+    crowdfunding → interest (plus income imported from the crowdfunding
+    platforms), property accounts and lease payments → rents. France: flat
+    tax 12.8 % + 18.6 % social charges, or the overall progressive-scale
+    option (40 % dividend allowance); rents in micro-foncier (30 %
+    allowance, 17.2 % social charges), real regime flagged above €15,000.
+    Luxembourg: dividends 50 % exempt then €1,500 exempt band (€3,000 joint),
+    marginal rate + 7 % employment fund + 1.4 % dependency contribution;
+    interest at the 20 % RELIBI withholding; rents at the marginal rate.
+  - Realised gains: each withdrawal this year from a securities, PEA, life
+    insurance or crypto account is a partial sale whose gain share is
+    withdrawal × (1 − cost / value just before). Gains are taxed by the
+    existing tax engine at the withdrawal date (right holding period); French
+    securities and crypto gains are netted within the year, the €305 crypto
+    threshold and the life insurance annual allowance (€4,600 / €9,200) are
+    applied across accounts.
+  - Forecast = realised + remaining occurrences of recurring income + rents of
+    active leases not yet received. No sale is assumed.
+  - Left out and listed: income inside a PEA or life insurance, current
+    account income (salaries), crypto staking, metals and other, accounts
+    without a tax country (the page can apply France or Luxembourg to them).
+  - Same consent wall as the per-asset tax estimate. When the year has no
+    ruleset yet, the latest one is applied and the page says so.
+  - `GET /api/tax-forecast?year=&country=auto|fr|lu|none&opt=2op` (family and
+    member views as on the other pages). New ruleset keys for income in
+    FR-2026 / LU-2026. 8 new tests.
+
 ## [2026.12.036] — 2026-12-21
 
 ### Added
