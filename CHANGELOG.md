@@ -2,6 +2,30 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.036] — 2026-12-21
+
+### Added
+
+- **Annual PDF report** (Evolution page → year → « Rapport annuel PDF »):
+  a 4-5 page « Bilan patrimonial » for the chosen year, in French.
+  1. Review of the year: net worth on 31/12 of the previous year and at the
+     end of the period, change in € and %, where it comes from (sum of the
+     twelve monthly reviews, so the items add up to the change), split by
+     asset class at both dates, net worth at each month end (chart + table),
+     accounts with the largest market effect, and the unexplained change
+     with the accounts to check.
+  2. Household cash flow, actual: income, expenses, income − expenses and
+     savings rate, invested savings, per month and per member.
+  3. Fees: annual cost at today's rates, fees recorded over the last 12
+     months of the period, by type and by account, shortfall over the fees
+     horizon.
+  4. Goals: progress bar, status, required monthly saving, observed pace.
+  The report follows the family and member views. The current year stops at
+  today. `GET /api/report/annual?year=YYYY` (2000 to the current year,
+  `family` and `member` as on the other pages). The PDF is written by a small
+  built-in generator (`src/pdf.py`, standard Helvetica fonts), so no new
+  dependency in the Docker image or the desktop build. 7 new tests.
+
 ## [2026.12.035] — 2026-12-21
 
 ### Added
