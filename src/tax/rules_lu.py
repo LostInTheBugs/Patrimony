@@ -79,4 +79,16 @@ LU_2026 = {
     # Détention substantielle d'un OPC > 10 % : non tranché selon la forme
     # juridique (INCONFIRMÉ) — le moteur traite les titres < 10 % par défaut.
     "opc_substantial_note": "participation > 10 % dans un OPC : INCONFIRMÉ (selon forme juridique)",
+
+    # --- Revenus de l'année (fiscalité prévisionnelle, 2026.12.037) ---
+    # Dividendes de sociétés pleinement imposables (LU, UE, pays à
+    # convention) : exonérés à 50 % (art. 115 n° 15a LIR). Tranche exonérée
+    # de 1 500 € par an sur les revenus de capitaux (3 000 € en imposition
+    # collective), source guichet.lu. Intérêts versés par un agent payeur
+    # luxembourgeois : retenue libératoire RELIBI de 20 % (option possible pour
+    # un agent étranger), source impotsdirects.public.lu.
+    "div_exo_50": 0.50,
+    "rcm_tranche_exoneree": 1500.0,
+    "rcm_tranche_exoneree_couple": 3000.0,
+    "relibi": 0.20,
 }
