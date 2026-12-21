@@ -2,6 +2,28 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.035] — 2026-12-21
+
+### Added
+
+- **Stress tests** (new page « Stress tests », after Fees): applies an
+  instant shock to today's wealth and shows the effect on net worth, loans
+  and the monthly budget. Shocks are set per asset class (in % of the
+  latest valuation) plus a rate rise in points, which only applies to the
+  loans ticked as variable-rate on the page (the choice is kept in the
+  browser). Five ready-made scenarios sized on past episodes: 2008-like
+  stock market crash, March 2020-like flash crash, 2022-like rate rise,
+  property crisis and crypto winter, or a custom one. Shows net worth
+  before and after (by class, chart, and the most affected accounts), new
+  repayments at constant remaining term with the extra interest until the
+  end of each loan, the debt ratio against the usual 35 % bank limit,
+  financed properties whose loan would exceed their value, the months of
+  expenses and loans covered by cash and the monthly shortfall, and the
+  time to get back to today's net worth (financial savings at the FIRE
+  return plus savings capacity, real estate flat, loans not paid down).
+  Read-only engine `src/stress.py`, route `GET /api/stress` (family and
+  member views), 9 tests.
+
 ## [2026.12.033] — 2026-12-21
 
 ### Added
