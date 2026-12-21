@@ -1459,28 +1459,53 @@ def refresh_wallet(conn, owner: str, wallet_id: int,
     # réelles on-chain) ; l'historique reconstruit reste une estimation
     _state_set(owner, wallet_id=wallet_id, step="scan")
     scan = scan_portfolio(w["address"])
+    # Une chaîne en ERREUR (explorateur injoignable, défi anti-robot
+    # Cloudflare en 403, réponse non JSON…) n'est PAS une chaîne vide : on
+    # garde ses jetons du scan précédent au lieu de les remettre à 0
+    # (2026.12.039 — avant, un explorateur bloqué faisait tomber le wallet à 0).
+    failed = sorted({e["chain"] for e in scan["errors"]})
+    kept = []
+    if failed:
+        ph = ",".join("?" * len(failed))
+        kept = [dict(r) for r in conn.execute(
+            "SELECT chain, symbol, name, category, token_addr, balance, usd_price,"
+            f" usd_value FROM cw_scans WHERE wallet_id=? AND chain IN ({ph})",
+            (wallet_id, *failed)).fetchall()]
     conn.execute("DELETE FROM cw_scans WHERE wallet_id=?", (wallet_id,))
     ts = now_iso()
-    for t in scan["tokens"]:
+    rows = [(t["chain"], t["symbol"], t["name"], t["category"],
+             t.get("contract_address") or "", t["balance"], t["usd_price"],
+             t["usd_value"]) for t in scan["tokens"]]
+    rows += [(k["chain"], k["symbol"], k["name"], k["category"], k["token_addr"] or "",
+              k["balance"], k["usd_price"], k["usd_value"]) for k in kept]
+    for r in rows:
         conn.execute(
             "INSERT INTO cw_scans (wallet_id, owner, scanned_at, chain, symbol,"
             " name, category, token_addr, balance, usd_price, usd_value)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            (wallet_id, owner, ts, t["chain"], t["symbol"], t["name"],
-             t["category"], t.get("contract_address") or "", t["balance"],
-             t["usd_price"], t["usd_value"]))
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?)", (wallet_id, owner, ts, *r))
+    total = round(scan["total_usd"] + sum(k["usd_value"] or 0 for k in kept), 2)
+    # Toutes les chaînes interrogées en échec et rien à reprendre : on ne
+    # remplace pas la dernière valeur connue par 0.
+    if not rows and failed and len(failed) == len(CHAINS):
+        total = w["last_value_usd"]
     conn.execute(
-        "UPDATE cw_wallets SET last_value_usd=?, last_refresh=? WHERE id=?",
-        (scan["total_usd"], ts, wallet_id))
+        "UPDATE cw_wallets SET last_value_usd=?, last_refresh=?, scan_errors=? WHERE id=?",
+        (total, ts, ",".join(failed), wallet_id))
     conn.commit()
-    report["scan"] = {"total_usd": scan["total_usd"], "tokens": scan["token_count"],
-                      "chains": scan["chain_count"], "errors": scan["errors"]}
+    if failed:
+        log.warning("cw scan wallet %s : chaînes en erreur %s (jetons précédents conservés : %d)",
+                    wallet_id, ",".join(failed), len(kept))
+    report["scan"] = {"total_usd": total, "tokens": len(rows),
+                      "chains": scan["chain_count"], "errors": scan["errors"],
+                      "kept_from_previous": len(kept)}
+    scan_tokens = list(scan["tokens"]) + [
+        {**k, "contract_address": k["token_addr"]} for k in kept]
     # 2) transferts manquants
     _state_set(owner, step="transfers")
     rep_tx = fetch_transfers(conn, owner, w)
     report["transfers"] = rep_tx
     # 2b) mouvements natifs (value + fees + internal) — correction fantôme
-    native_chains = sorted({t["chain"] for t in (scan["tokens"] or [])
+    native_chains = sorted({t["chain"] for t in (scan_tokens or [])
                             if (t.get("symbol") or "").lower()
                             == NATIVE_COIN.get(t["chain"], {}).get("symbol",
                                                                    "").lower()
@@ -1492,7 +1517,7 @@ def refresh_wallet(conn, owner: str, wallet_id: int,
     report["prices"] = rep_px
     # 4) reconstruction série journalière (ancrée sur le scan)
     _state_set(owner, step="rebuild")
-    rep_rb = rebuild_wallet_series(conn, owner, wallet_id, scan["tokens"])
+    rep_rb = rebuild_wallet_series(conn, owner, wallet_id, scan_tokens)
     report["rebuild"] = rep_rb
     # coût courant (dernier point de série) pour l'affichage wallet
     cst = conn.execute(
@@ -1588,7 +1613,9 @@ def wallets_rows(conn, owners: list[str]) -> list[dict]:
              "account_id": w["account_id"], "first_date": w["first_date"],
              "last_date": w["last_date"], "last_value_usd": w["last_value_usd"],
              "last_cost_usd": w["last_cost_usd"], "last_refresh": w["last_refresh"],
-             "status": w["status"]}
+             "status": w["status"],
+             "scan_errors": [c for c in ((w["scan_errors"] if "scan_errors" in w.keys() else "")
+                                         or "").split(",") if c]}
         chains = conn.execute(
             "SELECT chain, COUNT(*) AS n, SUM(usd_value) AS v FROM cw_scans"
             " WHERE wallet_id=? GROUP BY chain", (w["id"],)).fetchall()
