@@ -2,6 +2,35 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.033] — 2026-12-21
+
+### Added
+
+- **Alerts** (new page « Alertes », after Anomalies, and a new Settings tab):
+  be told when something needs attention, without having to open each page.
+  Three kinds of alerts, each with what to do and a link to the page that
+  fixes it:
+  - **anomalies** from the anomalies dashboard, from the minimum severity you
+    choose (default: important and to check);
+  - **due dates** within 3 to 60 days (default 14): quarterly, yearly or
+    other infrequent income/expense rules (property tax, insurance…; monthly
+    rules are routine and not flagged), lease ends (at least 3 months
+    ahead), expected crowdfunding repayments and late projects, goal target
+    dates (3 months ahead), goals past their date and not reached, goals
+    behind schedule;
+  - **allocation drift**: an asset class outside its tolerance band.
+  An alert is « new » until you open the Alerts page; a red counter on the
+  menu entry and a banner at the top of every page show the new ones.
+  « C'est normal » hides an alert here and on the anomalies dashboard alike.
+  Optional: browser notification while Patrimony is open in a tab (checked
+  every 10 minutes), and a notification address (ntfy, Gotify / generic
+  JSON, Discord webhook) to which the server sends, at most once an hour,
+  only the alerts that appeared since the last send (a first summary when
+  the address is set; a test button checks it). Nothing leaves the app when
+  the address is empty, and never for protected accounts. The admin can
+  include the whole family. Settings travel with export/import and
+  protected vaults.
+
 ## [2026.12.030] — 2026-12-21
 
 ### Fixed

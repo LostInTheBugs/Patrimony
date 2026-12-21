@@ -106,6 +106,17 @@ class, multi-year history) is hosted for review:
   it; an anomaly can be marked as normal (kept in export/import and
   protected vaults); exposed via `GET /api/anomalies` and
   `POST /api/anomalies/ignore`
+- **Alerts**: a counter on « Alertes » and a banner as soon as something
+  needs attention — anomalies (at the minimum severity you choose), upcoming
+  due dates (quarterly or yearly income/expense rules, lease ends,
+  crowdfunding repayments and late projects, goal dates and goals behind
+  schedule) and allocation drift; optional browser notification while the
+  app is open, and optional push to a notification address (ntfy, Gotify /
+  JSON or Discord webhook) sent by the server at most once an hour with only
+  the new alerts — nothing leaves the app when it is empty, never for
+  protected accounts; settings in Settings → Alerts; exposed via
+  `GET /api/alerts`, `POST /api/alerts/read`, `POST /api/alerts/dismiss`,
+  `GET|PUT /api/alerts/prefs` and `POST /api/alerts/test`
 - **Passive income tracking**: recurring rules (monthly/quarterly/yearly/
   custom), 12-month expected-income calendar, actual income chart
 - **Index comparison**: S&P 500, Nasdaq, MSCI World, STOXX 600, CAC 40,

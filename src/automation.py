@@ -340,4 +340,9 @@ def auto_loop(db_path: str) -> None:
             tick(db_path)
         except Exception:
             log.exception("auto: passe en échec")
+        try:  # alertes (2026.12.033) : envoi externe, au plus une fois par heure
+            from src import alerts
+            alerts.tick(db_path)
+        except Exception:
+            log.exception("alertes: passe en échec")
         time.sleep(TICK_S)

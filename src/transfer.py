@@ -16,6 +16,7 @@ les tables internes — les IDENTIFIANTS restent canoniques et ré-importables).
 
 import csv
 import io
+import json
 from datetime import datetime, timezone
 
 from src import l10n
@@ -82,7 +83,19 @@ def export_data(conn, username: str, app_version: str) -> dict:
         # tableau des anomalies (2026.12.029) : anomalies marquées normales
         "anomaly_ignores": [dict(r) for r in conn.execute(
             "SELECT akey, created_at FROM anomaly_ignores WHERE owner=?", (username,)).fetchall()],
+        # alertes (2026.12.033) : réglages (l'état « nouveau » n'est pas exporté)
+        "alert_prefs": _alert_prefs(conn, username),
     }
+
+
+def _alert_prefs(conn, username: str) -> dict | None:
+    r = conn.execute("SELECT prefs FROM alert_prefs WHERE owner=?", (username,)).fetchone()
+    if not r:
+        return None
+    try:
+        return json.loads(r["prefs"] or "{}")
+    except ValueError:
+        return None
 
 
 def _cf_payload(conn, username: str) -> dict:
@@ -121,6 +134,7 @@ def do_import(conn, username: str, body: dict) -> str | None:
         conn.execute("DELETE FROM goals WHERE owner=?", (username,))
         conn.execute("DELETE FROM event_scenarios WHERE owner=?", (username,))
         conn.execute("DELETE FROM anomaly_ignores WHERE owner=?", (username,))
+        conn.execute("DELETE FROM alert_state WHERE owner=?", (username,))
         conn.execute("DELETE FROM accounts WHERE owner=?", (username,))  # cascade enfants
         for a in body["accounts"]:
             conn.execute(
@@ -265,6 +279,13 @@ def do_import(conn, username: str, body: dict) -> str | None:
                     "INSERT OR IGNORE INTO anomaly_ignores (owner, akey, created_at) VALUES (?,?,?)",
                     (username, str(ig["akey"])[:300], ig.get("created_at")),
                 )
+        # alertes (2026.12.033) : réglages revalidés ; absents des fichiers anciens
+        ap = body.get("alert_prefs")
+        if isinstance(ap, dict):
+            from src import alerts
+            prefs, err = alerts.validate_prefs(ap)
+            if prefs and not err:
+                alerts.save_prefs(conn, username, prefs)
         conn.commit()
     except Exception as e:
         conn.rollback()
