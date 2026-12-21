@@ -51,6 +51,7 @@ from src.routes.household import router as household_router
 from src.routes.reconcile import router as reconcile_router
 from src.routes.fees import router as fees_router
 from src.routes.anomalies import router as anomalies_router
+from src.routes.alerts import router as alerts_router
 from src.routes.allocation import router as allocation_router
 from src.routes.events import router as events_router
 from src.routes.tco import router as tco_router
@@ -238,6 +239,7 @@ app.include_router(household_router)
 app.include_router(reconcile_router)
 app.include_router(fees_router)
 app.include_router(anomalies_router)
+app.include_router(alerts_router)
 app.include_router(allocation_router)
 app.include_router(events_router)
 app.include_router(tco_router)

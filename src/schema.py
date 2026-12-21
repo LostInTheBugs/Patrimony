@@ -381,6 +381,19 @@ def schema_data(conn: sqlite3.Connection) -> None:
             created_at TEXT DEFAULT (datetime('now')),
             PRIMARY KEY (owner, akey)
         );
+        CREATE TABLE IF NOT EXISTS alert_prefs (                -- alertes : réglages et repères (2026.12.031)
+            owner TEXT PRIMARY KEY,
+            prefs TEXT NOT NULL DEFAULT '{}',           -- JSON : src.alerts.DEFAULT_PREFS
+            read_at TEXT,                               -- dernière lecture (ISO UTC)
+            notified_at TEXT,                           -- dernier envoi externe (ISO UTC)
+            scanned_at TEXT                             -- dernier passage automatique (ISO UTC)
+        );
+        CREATE TABLE IF NOT EXISTS alert_state (                -- alertes : première apparition (2026.12.031)
+            owner TEXT NOT NULL,
+            akey TEXT NOT NULL,                         -- clé stable de l'alerte (src.alerts)
+            first_seen TEXT NOT NULL,                   -- ISO UTC
+            PRIMARY KEY (owner, akey)
+        );
         """
     )
     for col, ddl in (

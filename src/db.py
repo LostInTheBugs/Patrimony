@@ -229,7 +229,7 @@ def init_db() -> None:
     # module Locations & TCO (v2026.09.058) : même purge (imputations → txs,
     # fiches → comptes/crédits, encaissements → contrats/txs, contrats → biens)
     for tbl in ("tco_imputations", "tco_items", "loc_payments", "loc_contracts", "goals",
-                "event_scenarios", "anomaly_ignores"):
+                "event_scenarios", "anomaly_ignores", "alert_prefs", "alert_state"):
         conn.execute(
             f"DELETE FROM {tbl} WHERE owner IN"
             " (SELECT v.username FROM vaults v JOIN users u ON u.username=v.username"
