@@ -1261,17 +1261,33 @@ def _history_point(conn, wallet_id: int, day: date) -> tuple[float, float] | Non
     return (r["value_usd"] or 0.0), (r["cost_usd"] or 0.0)
 
 
-def _ensure_fx_usd(conn) -> bool:
-    """Taux USD BCE dispo ? Sinon un fetch quotidien unique (threadpool —
-    jamais appelé depuis l'event loop). Retourne True si dispo ensuite."""
-    if fx.lookup(conn, "USD", date.today().isoformat(), None) is not None:
-        return True
+FX_USD_MAX_AGE_DAYS = 4   # BCE : pas de taux le week-end ni les jours fériés
+
+
+def _ensure_fx_usd(conn, today: date | None = None) -> bool:
+    """Taux USD BCE récent dispo ? Sinon un fetch BCE (threadpool — jamais
+    appelé depuis l'event loop). Retourne True si un taux est dispo ensuite.
+
+    Le taux doit être RÉCENT : avant 2026.12.038, n'importe quel taux stocké
+    suffisait, si bien qu'un wallet en dollars était converti au même taux
+    pendant des mois quand rien d'autre ne rafraîchissait les changes (valeur
+    EUR figée, anomalie « Valeur figée »)."""
+    today = today or date.today()
+    cur = fx.lookup(conn, "USD", today.isoformat(), None)
+    if cur is not None and cur.get("date"):
+        try:
+            age = (today - date.fromisoformat(str(cur["date"])[:10])).days
+        except ValueError:
+            age = None
+        if age is not None and age <= FX_USD_MAX_AGE_DAYS:
+            return True
     try:
         rates = fx.fetch_daily(UA)
-        fx.store_daily(conn, rates)
-        return True
+        if rates:
+            fx.store_daily(conn, rates)
     except Exception:
-        return False
+        log.warning("cw: taux BCE injoignables — conversion au dernier taux connu")
+    return fx.lookup(conn, "USD", today.isoformat(), None) is not None
 
 
 def refresh_integration(conn, owner: str, today: date | None = None) -> dict:
@@ -1308,7 +1324,7 @@ def refresh_integration(conn, owner: str, today: date | None = None) -> dict:
                          (aid, w["id"]))
         n_acc += 1
         # conversions EUR (rates BCE ; un seul fetch si base fraîche)
-        if not _ensure_fx_usd(conn):
+        if not _ensure_fx_usd(conn, today):
             log.warning("cw integration %s: taux USD BCE indisponible — pas de"
                         " valorisations EUR", owner)
             return {"ok": False, "reason": "fx_unavailable",

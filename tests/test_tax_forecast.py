@@ -232,3 +232,46 @@ def test_api_route(admin_c):
     assert c.get(f"/api/tax-forecast?year={date.today().year + 1}").status_code == 400
     assert c.get("/api/tax-forecast?country=none").json()["default_country"] == ""
     assert TestClient(app.app).get("/api/tax-forecast").status_code == 401
+
+
+def test_crowdfunding_lpb_interest_from_withholdings(admin_c):
+    """2026.12.038 : La Première Brique ne sépare pas les intérêts (fondus dans
+    « Remboursement mensualité ») ; ils se déduisent des retenues PFNL / PS."""
+    c = _member(admin_c, "tf_lpb")
+    assert c is not None
+    conn = sqlite3.connect(config.DB_PATH)
+    try:
+        # comptes-auto du module Crowdfunding (non créables par /api/accounts)
+        ids = []
+        for name in ("La Première Brique", "Bricks.co"):
+            ids.append(conn.execute(
+                "INSERT INTO accounts (owner, name, asset_class, tax_country, open_date,"
+                " valuation_mode) VALUES ('tf_lpb',?,'crowdfunding','fr','2020-01-10','auto')",
+                (name,)).lastrowid)
+        lpb, brk = ids
+        conn.executemany("INSERT INTO cf_platforms (owner, platform, account_id) VALUES (?,?,?)",
+                         [("tf_lpb", "lapremierebrique", lpb), ("tf_lpb", "bricks", brk)])
+        ops = [("lapremierebrique", "2026-03-01", "Remboursement mensualité nº3 liée au projet X", 500.0),
+               ("lapremierebrique", "2026-03-01", "Prélèvement IR", -12.8),
+               ("lapremierebrique", "2026-03-01", "CSG/CRDS", -18.6),
+               # dispense de PFNL : seules les PS sont retenues
+               ("lapremierebrique", "2026-04-01", "CSG/CRDS", -9.3),
+               # année précédente et opération en échec : ignorées
+               ("lapremierebrique", "2025-12-01", "Prélèvement IR", -12.8),
+               ("bricks", "2026-03-05", "Revenus reversés", 20.0),
+               ("bricks", "2026-03-05", "Prélèvement à la source", -6.3)]
+        conn.executemany(
+            "INSERT INTO cf_operations (owner, platform, op_date, type, status, amount, created_at)"
+            " VALUES ('tf_lpb',?,?,?,'Réussi',?,'2026-06-01')", ops)
+        conn.execute("INSERT INTO cf_operations (owner, platform, op_date, type, status, amount,"
+                     " created_at) VALUES ('tf_lpb','lapremierebrique','2026-05-01',"
+                     "'Prélèvement IR','Échoué',-50,'2026-06-01')")
+        conn.commit()
+    finally:
+        conn.close()
+    d = _run("tf_lpb")
+    s = _sec(d, "interest", "fr")
+    # 12,8 / 12,8 % = 100 ; 9,3 / 18,6 % = 50 ; Bricks 20
+    assert s["ytd"]["base"] == 170
+    items = {i["name"]: i["ytd"] for i in s["items"]}
+    assert items == {"La Première Brique": 150, "Bricks.co": 20}
