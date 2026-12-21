@@ -266,6 +266,13 @@ ADMIN_PASSWORD=mon_mot_de_passe SEED_DEMO=1 \
 # open http://localhost:8020
 ```
 
+Run the tests:
+
+```bash
+uv pip install -r requirements-dev.txt
+uv run pytest -q
+```
+
 ## Desktop builds (Windows / macOS)
 
 Standalone desktop builds are produced by CI (see `desktop/`) and attached
