@@ -2,6 +2,19 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.044] — 2026-12-23
+
+### Fixed
+
+- **Crypto — refreshing wallets froze the whole app**: the "Refresh" button
+  (and adding a wallet) made its network calls on the main loop, so no other
+  page answered for a minute or more, for any user. The work now runs in the
+  background and the app keeps answering, including for accounts with an
+  encrypted vault. A wallet cannot be deleted while a refresh is running.
+- **Crypto and quotes — database lock**: the database is no longer held locked
+  while waiting for an outside service, so an entry saved during a refresh is
+  no longer refused.
+
 ## [2026.12.042] — 2026-12-23
 
 ### Fixed

@@ -724,6 +724,7 @@ def fetch_transfers(conn, owner: str, wallet: sqlite3.Row) -> dict:
                      name, contract, direction, round(amount, 12)))
                 inserted += 1
                 chain_new += 1
+            conn.commit()  # pas de verrou d'écriture pendant la page suivante
             nxt = data.get("next_page_params")
             if not nxt:
                 break
@@ -860,6 +861,7 @@ def fetch_native_movements(conn, owner: str, wallet: sqlite3.Row,
                             chain_new += _native_insert(
                                 conn, owner, wid, chain, tx_hash, _EXT_FEE_SEQ,
                                 ts, sym, name, "out", fee)
+                conn.commit()  # pas de verrou d'écriture pendant le réseau
                 nxt = data.get("next_page_params")
                 if not nxt:
                     break
@@ -903,6 +905,7 @@ def fetch_native_movements(conn, owner: str, wallet: sqlite3.Row,
                             chain_new += _native_insert(
                                 conn, owner, wid, chain, tx_hash,
                                 base_seq + idx, ts, sym, name, "out", value)
+                    conn.commit()  # pas de verrou d'écriture pendant le réseau
                     nxt = data.get("next_page_params")
                     if not nxt:
                         break
@@ -1445,16 +1448,19 @@ def _ensure_fx_usd(conn, today: date | None = None) -> bool:
     return fx.lookup(conn, "USD", today.isoformat(), None) is not None
 
 
-def refresh_integration(conn, owner: str, today: date | None = None) -> dict:
+def refresh_integration(conn, owner: str, today: date | None = None,
+                        fetch_fx: bool = True) -> dict:
     """Matérialise chaque wallet en compte-auto de classe crypto (nom
     « {label} (non-custodial) ») : valeur actuelle EUR + grille fin-de-mois
     (séries journalières USD converties au taux BCE ≤ date). Idempotent —
     les valorisations source='cw' sont recréées à chaque passe.
 
     Retourne {ok, wallets: n, valuations: n} (aucune levée si fx absent :
-    la passe est alors sans valorisations EUR, wallet inchangé)."""
+    la passe est alors sans valorisations EUR, wallet inchangé).
+    `fetch_fx=False` : aucun appel réseau, taux déjà en base uniquement."""
     today = today or date.today()
     n_acc = n_val = 0
+    fx_ok: bool | None = None  # vérifié une fois, avant toute écriture
     for w in conn.execute(
             "SELECT * FROM cw_wallets WHERE owner=? ORDER BY id", (owner,)):
         # série dispo ?
@@ -1463,6 +1469,10 @@ def refresh_integration(conn, owner: str, today: date | None = None) -> dict:
             " WHERE wallet_id=? AND token_symbol IS NULL", (w["id"],)).fetchone()
         if agg is None or not agg["d0"]:
             continue
+        # conversions EUR (taux BCE)
+        if fx_ok is None:
+            fx_ok = _ensure_fx_usd(conn, today) if fetch_fx else \
+                fx.lookup(conn, "USD", today.isoformat(), None) is not None
         # compte-auto (recréé si l'id référence un compte supprimé)
         aid = w["account_id"]
         if aid is None or conn.execute(
@@ -1478,8 +1488,7 @@ def refresh_integration(conn, owner: str, today: date | None = None) -> dict:
             conn.execute("UPDATE cw_wallets SET account_id=? WHERE id=?",
                          (aid, w["id"]))
         n_acc += 1
-        # conversions EUR (rates BCE ; un seul fetch si base fraîche)
-        if not _ensure_fx_usd(conn, today):
+        if not fx_ok:
             log.warning("cw integration %s: taux USD BCE indisponible — pas de"
                         " valorisations EUR", owner)
             return {"ok": False, "reason": "fx_unavailable",
@@ -1590,7 +1599,13 @@ def refresh_claimed(owner: str) -> bool:
     return True
 
 
+def refresh_busy(owner: str) -> bool:
+    with _BUSY_LOCK:
+        return owner in _BUSY
+
+
 def refresh_release(owner: str) -> None:
+    _state_set(owner, state="idle", step="", wallet_id=None)
     with _BUSY_LOCK:
         _BUSY.discard(owner)
 
@@ -1698,6 +1713,57 @@ def refresh_wallet(conn, owner: str, wallet_id: int,
     return report
 
 
+def refresh_wallets(conn, owner: str, wallet_id: int | None = None) -> dict:
+    """Un wallet, ou tous ceux du compte, chacun validé avant le réseau du
+    suivant. L'appelant tient refresh_claimed(). Bloquant : hors event loop."""
+    if wallet_id is not None:
+        rep = refresh_wallet(conn, owner, wallet_id)
+        conn.commit()
+        return rep
+    out = []
+    for r in conn.execute("SELECT id FROM cw_wallets WHERE owner=?",
+                          (owner,)).fetchall():
+        out.append(refresh_wallet(conn, owner, r["id"]))
+        conn.commit()
+    return {"wallets": out}
+
+
+def merge_refresh(dst, src, owner: str) -> None:
+    """Reporte dans `dst` (coffre ouvert) un rafraîchissement fait sur la
+    copie `src`. Sans réseau ; l'appelant valide. Seules les données du module
+    crypto sont reprises : le reste a pu changer pendant le rafraîchissement."""
+    for w in src.execute("SELECT * FROM cw_wallets WHERE owner=? AND demo=0",
+                         (owner,)).fetchall():
+        if dst.execute("SELECT 1 FROM cw_wallets WHERE id=? AND owner=? AND address=?",
+                       (w["id"], owner, w["address"])).fetchone() is None:
+            continue  # wallet remplacé entre-temps (import)
+        dst.execute(
+            "UPDATE cw_wallets SET last_value_usd=?, last_cost_usd=?, last_refresh=?,"
+            " scan_errors=? WHERE id=?",
+            (w["last_value_usd"], w["last_cost_usd"], w["last_refresh"],
+             w["scan_errors"], w["id"]))
+        for table in ("cw_transfers", "cw_scans", "cw_history"):
+            cols = [c["name"] for c in src.execute(f"PRAGMA table_info({table})")
+                    if c["name"] != "id"]
+            dst.execute(f"DELETE FROM {table} WHERE wallet_id=?", (w["id"],))
+            dst.executemany(
+                f"INSERT INTO {table} ({','.join(cols)})"
+                f" VALUES ({','.join('?' * len(cols))})",
+                [tuple(r) for r in src.execute(
+                    f"SELECT {','.join(cols)} FROM {table} WHERE wallet_id=? ORDER BY id",
+                    (w["id"],))])
+    dst.executemany(
+        "INSERT OR REPLACE INTO cw_price_cache (token_symbol, date, price_usd)"
+        " VALUES (?,?,?)",
+        [tuple(r) for r in src.execute(
+            "SELECT token_symbol, date, price_usd FROM cw_price_cache")])
+    dst.executemany(
+        "INSERT OR IGNORE INTO fx_rates (ccy, rate_date, rate, source) VALUES (?,?,?,?)",
+        [tuple(r) for r in src.execute(
+            "SELECT ccy, rate_date, rate, source FROM fx_rates")])
+    refresh_integration(dst, owner, fetch_fx=False)
+
+
 def refresh_owner(db_path: str, owner: str, wallet_id: int | None = None,
                   full: bool = True) -> dict:
     """Workflow worker (sa propre connexion — threadpool/to_thread)."""
@@ -1731,7 +1797,6 @@ def refresh_owner(db_path: str, owner: str, wallet_id: int | None = None,
         _state_set(owner, state="error", error=str(e)[:300])
         return {"ok": False, "reason": str(e)[:300]}
     finally:
-        _state_set(owner, state="idle", step="", wallet_id=None)
         refresh_release(owner)
 
 

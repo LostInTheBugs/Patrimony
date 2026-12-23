@@ -243,6 +243,7 @@ def refresh_prices_for(username: str) -> dict:
 
     def fetch_sym(symbol: str, asset_class: str) -> tuple[float | None, str | None]:
         """Cours frais → cache prices → EUR. Retourne (prix EUR, erreur)."""
+        conn.commit()  # aucun verrou d'écriture pendant les appels réseau
         q = fetch_quote(symbol, asset_class)
         if not q:
             return None, "cours introuvable"
@@ -250,6 +251,7 @@ def refresh_prices_for(username: str) -> dict:
             "INSERT OR REPLACE INTO prices (symbol, price, currency, ts) VALUES (?,?,?,?)",
             (symbol, q["price"], q.get("currency", ""), datetime.now(timezone.utc).isoformat()),
         )
+        conn.commit()
         ccy_q = q.get("currency") or "EUR"
         if ccy_q in ("", "EUR"):
             return q["price"], None
