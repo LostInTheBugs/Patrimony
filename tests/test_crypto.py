@@ -418,7 +418,7 @@ def test_fetch_prices_and_enrich_mocked(monkeypatch):
     assert calls == [] and r2["enriched"] == 0
     # série arrêtée il y a 10 jours → prolongée depuis son dernier jour
     c.execute("DELETE FROM cw_price_cache")
-    crypto._save_price_cache(c, "eth", {(now - 20 * 86400) * 1000: 2000.0,
+    crypto._save_price_cache(c, "eth", {crypto._day_ts_ms("2024-05-10"): 2000.0,
                                         (now - 10 * 86400) * 1000: 2500.0})
     seen = []
 
@@ -431,6 +431,39 @@ def test_fetch_prices_and_enrich_mocked(monkeypatch):
         now - 10 * 86400, crypto.datetime.timezone.utc).strftime("%Y-%m-%d")
     assert seen == [("eth", crypto._day_ts_ms(last_day) // 1000)]
     assert sorted(crypto._load_price_cache(c, "eth").values()) == [2000.0, 2500.0, 3100.0]
+
+
+def test_price_series_backfilled_before_first_cached_day(monkeypatch):
+    """2026.12.042 : série en cache commençant après le 1er transfert → complétée
+    vers le passé, et les transferts d'avant sont réévalués."""
+    c = _conn()
+    wid = _wallet(c)
+    _tx(c, wid, "alice", "2023-06-14", "eth", 1.0, "in", 2477.0)
+    _tx(c, wid, "alice", "2024-07-11", "eth", 1.0, "in", 3105.0, idx=1)
+    now = int(crypto.time.time())
+    old = crypto._day_ts_ms("2024-01-21")
+    crypto._save_price_cache(c, "eth", {old: 2477.0, crypto._day_ts_ms("2024-07-11"): 3105.0,
+                                        now * 1000: 1500.0})
+    # sans complément : 1er prix de la série, jamais le dernier prix de transaction
+    crypto.rebuild_wallet_series(c, "alice", wid, None)
+    day = lambda d: c.execute("SELECT value_usd FROM cw_history WHERE wallet_id=? AND date=? AND"
+                              " token_symbol IS NULL", (wid, d)).fetchone()["value_usd"]
+    assert day("2023-06-14") == 2477.0
+    seen = []
+
+    def fake_series(sym, cg, from_ts, to_ts):
+        seen.append(to_ts)
+        return True, {crypto._day_ts_ms("2023-06-14"): 1740.0}
+    monkeypatch.setattr(crypto, "_NEXT_BACKFILL", {})
+    monkeypatch.setattr(crypto, "_fetch_defillama_series", fake_series)
+    for _ in range(2):                       # un seul essai par jour
+        crypto.fetch_prices_and_enrich(c, "alice", wid)
+    assert seen == [old // 1000]
+    assert [r[0] for r in c.execute("SELECT usd_price FROM cw_transfers ORDER BY block_time")] \
+        == [1740.0, 3105.0]
+    crypto.rebuild_wallet_series(c, "alice", wid, None)
+    assert day("2023-06-14") == 1740.0
+    assert _last(c, wid) == (3000.0, 4845.0)
 
 
 def test_refresh_wallet_full_mocked(monkeypatch):

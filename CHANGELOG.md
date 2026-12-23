@@ -2,6 +2,16 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.042] — 2026-12-23
+
+### Fixed
+
+- **Crypto — first months of the history**: when the cached price series began
+  after the first transfer, the earlier days were valued at the last
+  transaction price, which distorted the early history and the cost. The
+  series is now completed back to the first transfer, and those transfers get
+  the price of their own day.
+
 ## [2026.12.041] — 2026-12-23
 
 ### Fixed
