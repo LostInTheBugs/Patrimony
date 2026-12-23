@@ -67,6 +67,7 @@ from src.routes.update import router as update_router
 from src.routes.extension import router as extension_router
 from src.routes.automation import router as automation_router
 from src.routes.offsite import router as offsite_router
+from src.routes.localbackup import router as localbackup_router
 from src.services import updates
 from src.static import NoCacheStatic
 from src import config
@@ -259,6 +260,7 @@ app.include_router(update_router)
 app.include_router(extension_router)
 app.include_router(automation_router)
 app.include_router(offsite_router)
+app.include_router(localbackup_router)
 
 app.mount("/", NoCacheStatic(directory=PUBLIC_DIR, html=True), name="public")
 

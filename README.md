@@ -404,7 +404,18 @@ older backup in place. Verify a restore at least once: boot the restored
 file with a throwaway `DATA_DIR`, log in, and check `/api/version` and one
 data endpoint before trusting it in production.
 
-### Automatic copy to another machine
+### Automatic backups on the server
+
+On by default: every night at 03:00 (Paris time) the app keeps a full copy of the
+database in `data/backups/auto/`. Settings → Data (admin) lists the copies, with
+those taken before each update, and can run, download or **restore** one. Kept:
+the 5 latest, the last of each of the last 14 days and of each of the last 12
+months. Restoring replaces the whole database for every account, after setting the
+current state aside, and logs everyone out. A backup that stops succeeding raises
+an alert. The files are plaintext, like the database, and sit on the same disk:
+they do not protect against losing the machine. `PAT_LOCAL_BACKUP=0` turns it off.
+
+### Automatic copy to another machine (optional)
 
 Settings → Data → « Copie automatique sur une autre machine » (admin only). Every
 night (03:00 Paris time by default, or weekly) the app sends an encrypted copy of
@@ -505,6 +516,7 @@ FastAPI docs pages are disabled by design for this private app):
 | `GET/PUT /api/settings` | User settings (tax assumptions…) |
 | `GET /api/export` · `POST /api/import` | JSON backup / restore (accounts, valuations, transactions, income rules, positions, dividends, loans) |
 | `POST /api/export/encrypted` · `POST /api/import/encrypted` | **Encrypted** backup / restore (AES-256-GCM + PBKDF2 envelope, `scripts/backup.py` compatible) |
+| `GET/PUT /api/backups` · `POST /api/backups/run` · `/restore` · `GET /api/backups/file/{name}` (admin, browser session only) | Automatic backups kept on the server |
 | `GET/PUT/DELETE /api/offsite` · `POST /api/offsite/test` · `/trust` · `/run` (admin) | Automatic encrypted copy to another machine over SFTP |
 | `GET /api/export/csv/{kind}` | CSV export — `accounts`, `transactions`, `valuations`, `rules` (UTF-8, Excel-ready) |
 | `GET /api/audit` (admin) | Audit log: logins, changes, imports, deletions (metadata only, 90-day retention) |
