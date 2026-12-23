@@ -345,6 +345,11 @@ def auto_loop(db_path: str) -> None:
             alerts.tick(db_path)
         except Exception:
             log.exception("alertes: passe en échec")
+        try:  # sauvegarde de la base, gardée sur ce serveur
+            from src import localbackup
+            localbackup.tick(db_path)
+        except Exception:
+            log.exception("sauvegarde locale: passe en échec")
         try:  # copie chiffrée de la base sur une autre machine
             from src import offsite
             offsite.tick(db_path)

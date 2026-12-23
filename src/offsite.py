@@ -32,6 +32,7 @@ import re
 import socket
 import sqlite3
 import stat
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -334,9 +335,9 @@ def trust(fingerprint: str) -> None:
 # ------------------------------------------------------------------ sauvegarde
 def snapshot(db_path: str) -> bytes:
     """Copie cohérente de la base en un seul fichier, sans les sessions."""
-    tmp = _dir() / "snapshot.db"
-    tmp.unlink(missing_ok=True)
-    os.close(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+    fd, name = tempfile.mkstemp(prefix="snapshot-", suffix=".db", dir=_dir())   # droits 0600
+    os.close(fd)
+    tmp = Path(name)
     try:
         src = sqlite3.connect(db_path, timeout=30)
         dst = sqlite3.connect(tmp)
@@ -359,12 +360,12 @@ def snapshot(db_path: str) -> bytes:
             Path(str(tmp) + suffix).unlink(missing_ok=True)
 
 
-def to_delete(names: list[str]) -> list[str]:
+def to_delete(names: list[str], pattern: re.Pattern = NAME_RE) -> list[str]:
     """Copies à supprimer. Seuls les noms produits par ce module sont touchés."""
-    ours = sorted((n for n in names if NAME_RE.match(n)), reverse=True)
+    ours = sorted((n for n in names if pattern.match(n)), reverse=True)
     keep, days, months = set(), set(), set()
     for n in ours:
-        day = NAME_RE.match(n).group(1)
+        day = pattern.match(n).group(1)
         if day not in days and len(days) < KEEP_DAYS:
             days.add(day)
             keep.add(n)
