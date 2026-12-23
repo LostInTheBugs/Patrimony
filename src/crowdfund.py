@@ -1366,14 +1366,23 @@ def summary_agg(conn, owners: list[str]) -> dict:
     }
 
 
+def loss_date(p, today: date) -> date:
+    """Jour où un projet « perdu » sort du patrimoine : date de fin réelle, sinon
+    dernière modification du projet, sinon aujourd'hui (jamais dans le futur)."""
+    d = parse_date(p["actual_end_date"]) or parse_date(p["updated_at"]) or today
+    return min(d, today)
+
+
 def platform_invested_value(conn, owners: list[str], platform: str) -> float:
-    """Valeur dans les projets : LPB = capital restant dû (auto, dérivable) ;
+    """Valeur dans les projets : LPB = capital restant dû (auto, dérivable), un
+    projet « perdu » ne valant plus rien (2026.12.048) ;
     Bricks = valeur des bricks (éditable, la valeur du site fait foi)."""
     wc, args = _wc(owners)
     if platform == "lapremierebrique":
         r = conn.execute(
             f"SELECT SUM(MAX(0, invested - COALESCE(repaid_capital,0))) s"
-            f" FROM cf_projects WHERE platform=? AND {wc}", [platform] + args).fetchone()
+            f" FROM cf_projects WHERE platform=? AND status<>'perdu' AND {wc}",
+            [platform] + args).fetchone()
         return round(r["s"] or 0, 2)
     r = conn.execute(
         f"SELECT COALESCE(SUM(invested_value),0) s FROM cf_platforms"
@@ -1493,13 +1502,18 @@ def reconstitute_series(conn, owner: str, platform: str) -> list[tuple[str, floa
     invval = platform_invested_value(conn, [owner], platform)
     pat_now = round(bal + invval, 2)
     ratio_cap = {}
+    lost: dict[int, date] = {}  # projets LPB perdus → jour de la perte
     for r in conn.execute(
-        "SELECT id, repaid_capital, interest_received FROM cf_projects WHERE owner=? AND platform=?",
+        "SELECT id, repaid_capital, interest_received, status, actual_end_date, updated_at"
+        " FROM cf_projects WHERE owner=? AND platform=?",
         (owner, platform)):
+        if r["status"] == "perdu" and platform == "lapremierebrique":
+            lost[r["id"]] = loss_date(r, today)
         tot = (r["repaid_capital"] or 0) + (r["interest_received"] or 0)
         ratio_cap[r["id"]] = (r["repaid_capital"] or 0) / tot if tot > 0 else 1.0
 
     events = []  # (date, delta_cash, delta_enc)
+    enc_lost = dict.fromkeys(lost, 0.0)
     for o in ops:
         try:
             d = date.fromisoformat(o["op_date"])
@@ -1516,8 +1530,13 @@ def reconstitute_series(conn, owner: str, platform: str) -> list[tuple[str, floa
             else:  # remboursement / revente : part capital selon le ratio du projet
                 delta_enc = -amt * ratio_cap.get(o["project_id"], 1.0)
         events.append((d, delta_cash, delta_enc))
+        if o["project_id"] in enc_lost:
+            enc_lost[o["project_id"]] += delta_enc
     if not events:
         return []
+    # la perte est datée : sans cela elle serait étalée sur tout le passé par
+    # le calage final
+    events += [(lost[pid], 0.0, -enc) for pid, enc in enc_lost.items() if enc > 0]
     events.sort(key=lambda e: e[0])
     d0 = events[0][0]
     months = []
