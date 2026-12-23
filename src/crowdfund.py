@@ -221,7 +221,10 @@ def project_computed(row, today: date | None = None, extra: dict | None = None) 
     if status == "en_cours" and start is not None and invested > 0 and rate > 0:
         days = (today - start).days
         if days > 0:
-            accrued = round(invested * (rate / 100.0) * days / 365.0, 2)
+            # latent = couru mais pas encore perçu (sinon compté deux fois
+            # dans le gain total)
+            accrued = round(max(0.0, invested * (rate / 100.0) * days / 365.0
+                                - interest_recv), 2)
 
     expected_interest = None
     interest_ratio = None
@@ -266,7 +269,7 @@ def project_computed(row, today: date | None = None, extra: dict | None = None) 
     if valuation > 0 and invested > valuation and status in ("en_cours", "retard", "en_collecte"):
         unrealized_loss = round(invested - valuation, 2)
 
-    capital_due = round(max(0.0, invested - repaid), 2) if status in ("en_cours", "en_collecte") else 0.0
+    capital_due = round(max(0.0, invested - repaid), 2) if status in ("en_cours", "retard", "en_collecte") else 0.0
 
     total_received = None
     real_annual_pct = None
@@ -522,17 +525,65 @@ def import_operations(conn, owner: str, platform: str, ops: list) -> dict:
     return summary
 
 
+# Retenues à la source LPB sur les intérêts : PFNL 12,8 % + prélèvements
+# sociaux 17,2 % (18,6 % depuis le 01/01/2026).
+LPB_PFNL = 0.128
+
+
+def _lpb_ps(day: str) -> float:
+    return 0.186 if day >= "2026-01-01" else 0.172
+
+
+def lpb_interest_by_project(conn, owner: str) -> dict[int, float]:
+    """Intérêts bruts La Première Brique par projet. La plateforme les fond
+    dans « Remboursement mensualité » ; ils se déduisent des retenues du même
+    jour, qui ne citent pas le projet. Un jour où plusieurs projets versent est
+    ambigu : il est ignoré (la valeur en place est conservée)."""
+    days: dict[str, dict] = {}
+    for r in conn.execute(
+            """SELECT substr(op_date,1,10) d, type, amount, project_id FROM cf_operations
+               WHERE owner=? AND platform='lapremierebrique'
+                 AND status IN ('Validée','Réussi')
+                 AND (type LIKE 'Remboursement%' OR type LIKE 'Prélèvement IR%'
+                      OR type LIKE 'CSG%')""", (owner,)):
+        x = days.setdefault(r["d"], {"ir": 0.0, "ps": 0.0, "paid": {}})
+        amt = float(r["amount"] or 0)
+        if r["type"].startswith("Remboursement"):
+            if amt > 0:
+                x["paid"][r["project_id"]] = x["paid"].get(r["project_id"], 0.0) + amt
+        elif amt < 0:
+            x["ir" if r["type"].startswith("Prélèvement IR") else "ps"] -= amt
+    out: dict[int, float] = {}
+    for d, x in days.items():
+        if len(x["paid"]) != 1 or not (x["ir"] or x["ps"]):
+            continue
+        pid, paid = next(iter(x["paid"].items()))
+        if pid is None:
+            continue
+        rate = (LPB_PFNL if x["ir"] else 0.0) + (_lpb_ps(d) if x["ps"] else 0.0)
+        out[pid] = out.get(pid, 0.0) + min(paid, (x["ir"] + x["ps"]) / rate)
+    return {pid: round(v, 2) for pid, v in out.items()}
+
+
 def sync_indicators_from_ops(conn, owner: str) -> dict:
     """Recalcule interest_received / statut / invested depuis les opérations importées
     (source de vérité = exports) pour les projets auto-créés de cet owner :
-    - interest_received = somme des revenus reçus (types « Revenus », hors revente)
+    - interest_received = somme des revenus reçus (types « Revenus », hors revente) ;
+      LPB : intérêts déduits des retenues, si nettement supérieurs à la valeur
+      en place (la capture de la plateforme, exacte au centime, est gardée)
     - statut 'rembourse' si une opération de revente totale / remboursement final
     - invested = souscriptions − annulations de souscription (LPB)"""
     stats = {"interest": 0, "status": 0}
     projects = conn.execute(
-        "SELECT id, name FROM cf_projects WHERE owner=? AND auto_created=1", (owner,)
-    ).fetchall()
+        "SELECT id, name, interest_received FROM cf_projects WHERE owner=? AND auto_created=1",
+        (owner,)).fetchall()
+    lpb = lpb_interest_by_project(conn, owner)
     for p in projects:
+        cur_int, new_int = p["interest_received"] or 0.0, lpb.get(p["id"], 0.0)
+        if new_int > cur_int + (max(0.2, cur_int * 0.03) if cur_int else 0.0):
+            conn.execute("UPDATE cf_projects SET interest_received=? WHERE id=?",
+                         (new_int, p["id"]))
+            stats["interest"] += 1
         row = conn.execute(
             """SELECT COALESCE(SUM(amount),0) tot FROM cf_operations
                WHERE project_id=? AND status IN ('Validée','Réussi')

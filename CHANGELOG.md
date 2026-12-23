@@ -2,6 +2,29 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.041] — 2026-12-23
+
+### Fixed
+
+- **Crypto — cost counted twice**: every ERC-20 token found by a live scan was
+  treated as a second, unknown token, so its cost was added on top of the cost
+  computed from its transfers and the loss was overstated. The cost of tokens
+  no longer held is also left out, like their value.
+- **Crypto — flat history**: past values used the price of the last
+  transaction instead of the market price. The history (net worth chart,
+  monthly review) now follows the daily market price, the cached price series
+  is extended every day, and stETH / eETH have a price series.
+- **Alerts — crowdfunding**: a late project followed by a project with a due
+  date stopped the crowdfunding check, and the remaining projects were lost.
+- **Crowdfunding — outstanding capital** now includes late projects.
+- **Crowdfunding — accrued interest** no longer counts interest already
+  received a second time in the total gain.
+- **Crowdfunding — La Première Brique interest** is updated from imported
+  operations (deduced from the tax withheld at source).
+- **Index comparison**: index levels are refreshed automatically (at most every
+  12 hours); they stayed at the month of the first load.
+- Tests and demo data no longer depend on the year 2026.
+
 ## [2026.12.040] — 2026-12-21
 
 ### Added

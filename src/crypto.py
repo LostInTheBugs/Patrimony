@@ -160,7 +160,9 @@ SYMBOL_TO_CG = {
     "nexo": "nexo", "adai": "aave-dai", "usde": "ethena-usde",
     "wormhole": "wormhole", "frax": "frax",
     "rseth": "kelp-dao-restaked-eth", "ezeth": "renzo-restaked-eth",
-    "weeth": "wrapped-eeth", "susdc": "usd-coin", "ausdc": "usd-coin",
+    "weeth": "wrapped-eeth", "steth": "staked-ether",
+    # eETH : jeton rebasé, échangeable 1:1 contre de l'ETH → cours de l'ETH
+    "eeth": "ethereum", "susdc": "usd-coin", "ausdc": "usd-coin",
     "ceur": "celo-euro", "ceth": "celo", "pendle": "pendle",
     "mav": "maverick-protocol", "fluid": "fluid",
     "spectra": "spectra", "seam": "seamless-protocol",
@@ -1015,12 +1017,20 @@ def fetch_prices_and_enrich(conn, owner: str, wallet_id: int) -> dict:
     else:
         from_ts = now_ts - 365 * 86400
 
-    # cache d'abord
+    # cache d'abord ; une série en cache qui s'arrête avant hier est prolongée
+    # depuis son dernier jour connu (2026.12.041 — avant, elle restait figée à
+    # la date du premier chargement)
+    since: dict[str, int] = {}
+    yesterday_ms = (now_ts // 86400 - 1) * 86400 * 1000
     for s in list(mapped.keys()):
         cached = _load_price_cache(conn, s)
         if cached:
             prices[s] = cached
-            del mapped[s]
+            last_ms = max(cached)
+            if last_ms >= yesterday_ms:
+                del mapped[s]
+            else:
+                since[s] = last_ms // 1000
 
     # tri par valeur décroissante (importance → survie aux limites)
     if mapped:
@@ -1033,10 +1043,10 @@ def fetch_prices_and_enrich(conn, owner: str, wallet_id: int) -> dict:
 
     degraded = []
     for s, cg in mapped.items():
-        ok, points = _fetch_defillama_series(s, cg, from_ts, now_ts)
+        ok, points = _fetch_defillama_series(s, cg, since.get(s, from_ts), now_ts)
         if ok and points:
             _save_price_cache(conn, s, points)
-            prices[s] = points
+            prices[s] = _load_price_cache(conn, s)
             calls_ok += 1
         else:
             degraded.append(s.upper())
@@ -1170,11 +1180,14 @@ def rebuild_wallet_series(conn, owner: str, wallet_id: int,
             continue
 
     sorted_prices: dict[str, list] = {}
+    # Cours de marché d'abord ; les prix de transaction ne servent qu'aux
+    # jetons sans série (2026.12.041 — l'inverse figeait tout l'historique au
+    # prix de la dernière transaction).
     for tid, sym in tid_sym.items():
-        if tx_points.get(tid):
-            sorted_prices[tid] = sorted(tx_points[tid].items())
-        elif sym in sorted_sym:
+        if sym in sorted_sym:
             sorted_prices[tid] = sorted_sym[sym]
+        elif tx_points.get(tid):
+            sorted_prices[tid] = sorted(tx_points[tid].items())
 
     # ancrage portfolio courant (dernier scan) + orphelins
     current_prices: dict[str, float] = {}
@@ -1187,7 +1200,11 @@ def rebuild_wallet_series(conn, owner: str, wallet_id: int,
             " AND scanned_at=(SELECT MAX(scanned_at) FROM cw_scans WHERE wallet_id=?)",
             (wallet_id, wallet_id)).fetchall()]
     for t in scan_items or []:
-        tid = token_tid(t.get("symbol"), t.get("chain"), t.get("token_addr") or "")
+        # un scan en direct nomme l'adresse « contract_address », la table
+        # cw_scans « token_addr » : sans les deux, le jeton passait pour un
+        # orphelin et son coût était compté deux fois (2026.12.041)
+        tid = token_tid(t.get("symbol"), t.get("chain"),
+                        t.get("token_addr") or t.get("contract_address") or "")
         tid_sym.setdefault(tid, (t.get("symbol") or "").lower())
         tid_chain.setdefault(tid, t.get("chain"))
         price = t.get("usd_price") or 0
@@ -1244,6 +1261,8 @@ def rebuild_wallet_series(conn, owner: str, wallet_id: int,
     missing_slots = 0
     for tid in active:
         p = _normalize_prices(timeline, tid, sorted_prices, fallback, current_prices)
+        if tid in current_prices:
+            p[-1] = float(current_prices[tid])  # aujourd'hui : prix du scan
         price_matrix[tid] = p
         missing_slots += sum(1 for x in p if x == 0.0)
 
@@ -1297,7 +1316,10 @@ def rebuild_wallet_series(conn, owner: str, wallet_id: int,
             f = delta * p
             if math.isfinite(f):
                 net_flows += f
-        cost = sum(costs.values())
+        # même périmètre que la valeur : le coût d'un jeton qui n'est plus
+        # détenu ne doit pas créer une perte fictive
+        cost = sum(v for tid, v in costs.items()
+                   if not current_tids or tid in current_tids)
         if not math.isfinite(cost) or cost < 0:
             cost = 0.0
         daily_rows.append((wallet_id, owner, dstr, round(value, 2),

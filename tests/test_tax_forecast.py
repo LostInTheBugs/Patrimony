@@ -221,7 +221,7 @@ def test_ruleset_fallback_next_year(admin_c):
 def test_api_route(admin_c):
     c = _member(admin_c, "tf_api")
     a = _acc(c, "CTO", "bourse", wrapper="cto")
-    _tx(c, a, "income", 100, f"{date.today().year}-01-02")
+    _tx(c, a, "income", 100, f"{date.today().year}-01-01")
     r = c.get("/api/tax-forecast")
     assert r.status_code == 200, r.text
     d = r.json()

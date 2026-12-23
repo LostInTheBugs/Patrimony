@@ -10,6 +10,7 @@ saute l'appel HTTP dès que >= 2 mois existent à partir du start_ym.
 """
 import datetime
 import os
+import sqlite3
 import tempfile
 
 _tmp = tempfile.mkdtemp(prefix="patrimony-fin-")
@@ -23,6 +24,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.app as app
+from src import bench
 from src.db import db_main
 
 PWD = "member-pass-2026"
@@ -194,9 +196,34 @@ def test_history_empty_and_clamp(admin_c):
 
 
 # ---------------------------------------------------------------- benchmarks
-def test_benchmarks_math_exact(admin_c):
+def test_benchmarks_refresh_when_stale(monkeypatch):
+    """2026.12.041 : des niveaux présents mais anciens sont redemandés, au plus
+    toutes les 12 h (1 h après un échec)."""
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE benchmarks (key, name, symbol)")
+    conn.execute("CREATE TABLE index_levels (key, ym, level)")
+    conn.execute("INSERT INTO benchmarks VALUES ('cac','CAC','^FCHI')")
+    conn.executemany("INSERT INTO index_levels VALUES ('cac',?,100)", [("2026-08",), ("2026-09",)])
+    clock = [1000.0]
+    monkeypatch.setattr(bench.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(bench, "_NEXT_TRY", {})
+    need = lambda: bench.needs(conn, "2026-08", False, datetime.date(2026, 12, 23))
+    assert len(need()) == 1
+    bench.fetch_charts(need(), lambda *a: None)          # échec → 1 h
+    assert need() == []
+    clock[0] += bench.RETRY_S + 1
+    bench.fetch_charts(need(), lambda *a: {"points": [("2026-12-01", 110.0)]})
+    clock[0] += bench.RETRY_S + 1
+    assert need() == []
+    clock[0] += bench.REFRESH_S
+    assert len(need()) == 1
+
+
+def test_benchmarks_math_exact(admin_c, monkeypatch):
     """Annualisation, simulation de flux, livret composé, perf utilisateur —
     valeurs épinglées dans un monde seedé sans réseau (levels géométriques)."""
+    monkeypatch.setattr("src.routes.markets._yahoo_chart", lambda *a, **k: None)
     today = datetime.date.today()
     conn = db_main()
     try:

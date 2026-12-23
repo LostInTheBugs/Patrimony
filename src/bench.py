@@ -13,9 +13,18 @@ fetch (needs) puis stockés APRÈS — un refresh forcé repasse par le même fl
 (needs → charts → store → build).
 """
 
+import time
 from datetime import date
 
 from src import fx
+
+
+# Prochain essai Yahoo par indice (time.monotonic) : le niveau du mois en cours
+# bouge chaque jour, mais la page ne doit pas interroger Yahoo à chaque
+# affichage. En mémoire : un redémarrage redemande une fois.
+REFRESH_S = 12 * 3600
+RETRY_S = 3600
+_NEXT_TRY: dict[str, float] = {}
 
 
 def _owner_clause(owners: list[str]) -> tuple[str, list]:
@@ -60,7 +69,8 @@ def start_ym(conn, owners: list[str], today: date) -> str:
 
 
 def needs(conn, start_ym: str, force: bool, today: date) -> list[tuple[str, str, int]]:
-    """Indices dont les niveaux manquent depuis start_ym.
+    """Indices dont les niveaux manquent depuis start_ym, ou à actualiser
+    (dernier essai réussi il y a plus de 12 h, 1 h après un échec).
     Retourne [(key, symbol, années)] — appelé AVANT le fetch."""
     benches = conn.execute("SELECT key, name, symbol FROM benchmarks WHERE symbol<>''").fetchall()
     need: list[tuple[str, str, int]] = []
@@ -70,7 +80,8 @@ def needs(conn, start_ym: str, force: bool, today: date) -> list[tuple[str, str,
             "SELECT COUNT(*) c FROM index_levels WHERE key=? AND ym>=?", (b["key"], start_ym)
         ).fetchone()["c"]
         span_months = (today.year - y) * 12 + (today.month - m) + 1
-        if not force and missing >= min(span_months, 2):
+        if not force and missing >= min(span_months, 2) \
+                and time.monotonic() < _NEXT_TRY.get(b["key"], 0.0):
             continue
         years = max(1, min(10, today.year - y + 1))
         need.append((b["key"], b["symbol"], years))
@@ -83,9 +94,11 @@ def fetch_charts(need: list[tuple[str, str, int]], fetch_chart) -> list[tuple[st
     out = []
     for key, symbol, years in need:
         try:
-            out.append((key, fetch_chart(symbol, f"{years}y", "1mo")))
+            chart = fetch_chart(symbol, f"{years}y", "1mo")
         except Exception:
-            out.append((key, None))
+            chart = None
+        out.append((key, chart))
+        _NEXT_TRY[key] = time.monotonic() + (REFRESH_S if chart else RETRY_S)
     return out
 
 

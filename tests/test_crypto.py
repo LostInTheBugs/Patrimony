@@ -163,6 +163,47 @@ def test_rebuild_orphan_injection():
     assert first["value_usd"] == 3100.0
 
 
+def _last(c, wid):
+    return tuple(c.execute(
+        "SELECT value_usd, cost_usd FROM cw_history WHERE wallet_id=? AND"
+        " token_symbol IS NULL ORDER BY date DESC LIMIT 1", (wid,)).fetchone())
+
+
+def test_rebuild_live_scan_key_not_double_counted():
+    """2026.12.041 : le scan en direct nomme l'adresse « contract_address » —
+    le jeton doit rester celui des transferts, pas un orphelin de plus."""
+    c = _conn()
+    wid = _wallet(c)
+    _tx(c, wid, "alice", "2024-03-01", "eeth", 1.0, "in", 3100.0, addr="0x35fA16AB")
+    for key in ("contract_address", "token_addr"):
+        crypto.rebuild_wallet_series(c, "alice", wid, [
+            {"chain": "ethereum", "symbol": "EETH", "name": "eETH", key: "0x35fa16ab",
+             "balance": 1.0, "usd_price": 1500.0, "usd_value": 1500.0}])
+        assert _last(c, wid) == (1500.0, 3100.0)
+
+
+def test_rebuild_uses_market_series_and_held_cost_only():
+    """2026.12.041 : l'historique suit le cours du marché, et le coût d'un jeton
+    qui n'est plus détenu ne crée pas de perte."""
+    import datetime as dt
+    c = _conn()
+    wid = _wallet(c)
+    today = dt.datetime.now(dt.timezone.utc).date()
+    d0 = today - dt.timedelta(days=100)
+    for i in range(101):
+        c.execute("INSERT INTO cw_price_cache (token_symbol, date, price_usd) VALUES ('eth',?,?)",
+                  ((d0 + dt.timedelta(days=i)).isoformat(), 1000.0 + 10 * i))
+    _tx(c, wid, "alice", d0.isoformat(), "eth", 1.0, "in", 1000.0)
+    _tx(c, wid, "alice", d0.isoformat(), "usdc", 500.0, "in", 1.0, addr="0xusdc", idx=1)
+    crypto.rebuild_wallet_series(c, "alice", wid, [
+        {"chain": "ethereum", "symbol": "ETH", "name": "Ether", "contract_address": "",
+         "balance": 1.0, "usd_price": 2050.0, "usd_value": 2050.0}])
+    mid = c.execute("SELECT value_usd FROM cw_history WHERE wallet_id=? AND token_symbol IS NULL"
+                    " AND date=?", (wid, (d0 + dt.timedelta(days=50)).isoformat())).fetchone()
+    assert mid["value_usd"] == 1500.0
+    assert _last(c, wid) == (2050.0, 1000.0)     # dernier jour = prix du scan
+
+
 def test_rebuild_dedup_and_case_anchor():
     c = _conn()
     wid = _wallet(c)
@@ -367,12 +408,29 @@ def test_fetch_prices_and_enrich_mocked(monkeypatch):
                     " wallet_id=? LIMIT 1", (wid,)).fetchone()
     assert row["usd_price"] == 2900.0
     assert row["usd_value"] == 5800.0
-    # cache écrit → re-fetch sans appel (mapped tous en cache)
+    # série à jour en cache → aucun appel
+    now = int(crypto.time.time())
+    crypto._save_price_cache(c, "eth", {now * 1000: 3000.0})
     calls = []
     monkeypatch.setattr(crypto, "_http_json",
                         lambda *a, **k: calls.append(1) or None)
     r2 = crypto.fetch_prices_and_enrich(c, "alice", wid)
     assert calls == [] and r2["enriched"] == 0
+    # série arrêtée il y a 10 jours → prolongée depuis son dernier jour
+    c.execute("DELETE FROM cw_price_cache")
+    crypto._save_price_cache(c, "eth", {(now - 20 * 86400) * 1000: 2000.0,
+                                        (now - 10 * 86400) * 1000: 2500.0})
+    seen = []
+
+    def fake_series(sym, cg, from_ts, to_ts):
+        seen.append((sym, from_ts))
+        return True, {now * 1000: 3100.0}
+    monkeypatch.setattr(crypto, "_fetch_defillama_series", fake_series)
+    crypto.fetch_prices_and_enrich(c, "alice", wid)
+    last_day = crypto.datetime.datetime.fromtimestamp(
+        now - 10 * 86400, crypto.datetime.timezone.utc).strftime("%Y-%m-%d")
+    assert seen == [("eth", crypto._day_ts_ms(last_day) // 1000)]
+    assert sorted(crypto._load_price_cache(c, "eth").values()) == [2000.0, 2500.0, 3100.0]
 
 
 def test_refresh_wallet_full_mocked(monkeypatch):
