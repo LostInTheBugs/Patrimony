@@ -120,6 +120,22 @@ TAX_SETTING_DEFAULTS = {
     "tax_married": 0.0,   # imposition collective (abattements doublés)
     "tax_av_150k": 1.0,   # AV FR : primes ≤ 150 k€ (strate 7,5 %)
     "tax_substantial": 0.0,  # LU : détention ≥ 10 % (demi-taux au lieu de l'exonération)
+    # foyer (2026.12.046) — 0 = non renseigné / automatique
+    "tax_salary": 0.0,          # salaires imposables annuels du foyer, EUR
+    "tax_salary_withheld": 0.0,  # impôt déjà retenu sur ces salaires dans l'année, EUR
+    "tax_salary_country": 0.0,  # 0 = auto, 1 = France, 2 = Luxembourg
+    "tax_parts": 0.0,           # FR : parts de quotient familial (0 = 1, ou 2 si commune)
+    "tax_lu_class": 0.0,        # LU : 0 = auto (1, ou 2 si collective), 1, 2, 3 = classe 1a
+    "tax_rent_real": 0.0,       # FR : option régime réel même sous le seuil micro-foncier
+}
+TAX_SETTING_RANGES = {
+    "tax_salary": (0.0, 100000000.0),
+    "tax_salary_withheld": (0.0, 100000000.0),
+    "tax_parts": (0.0, 20.0),
+}
+TAX_SETTING_CHOICES = {
+    "tax_salary_country": (0, 1, 2),
+    "tax_lu_class": (0, 1, 2, 3),
 }
 TAX_SETTING_KEYS = tuple(TAX_SETTING_DEFAULTS)
 

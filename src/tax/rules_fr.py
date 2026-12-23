@@ -105,4 +105,37 @@ FR_2026 = {
     "foncier_ps": 0.172,
     "micro_foncier_seuil": 15000.0,
     "micro_foncier_abattement": 0.30,
+    # Régime réel (location nue) : déficit hors intérêts imputable sur le
+    # revenu global dans cette limite (service-public.gouv.fr, fiche F1991).
+    "foncier_deficit_global": 10700.0,
+
+    # --- Barème du foyer (revenus 2026, déclarés en 2027 ; 2026.12.046) ---
+    # Loi de finances pour 2027, art. 2 (seuils relevés de 2,2 %) : texte
+    # adopté n° 410 du 18/12/2026, Assemblée nationale. PAS ENCORE PROMULGUÉE
+    # au 23/12/2026 (Conseil constitutionnel, affaire 2026-919 DC) → notice.
+    "scale": [(0.0, 0.0), (11855.0, 0.11), (30230.0, 0.30),
+              (86438.0, 0.41), (185919.0, 0.45)],
+    "qf_cap": 1847.0,          # avantage maximal par demi-part
+    "decote_single": 915.0,
+    "decote_couple": 1513.0,
+    "decote_rate": 0.4525,
+    # Déduction forfaitaire de 10 % des salaires : montants des revenus 2025
+    # (service-public.gouv.fr, fiche F1989), revalorisation 2026 non publiée.
+    "salary_abat_rate": 0.10,
+    "salary_abat_min": 509.0,
+    "salary_abat_max": 14555.0,
+    "scale_notice": "FR_SCALE_PENDING",
+}
+
+# Revenus et cessions 2027 : taux 2026 reconduits. Ni le texte adopté de la loi
+# de finances (n° 410) ni, d'après la presse spécialisée, la LFSS 2027 (adoptée
+# le 18/12/2026) ne modifient la flat tax ou les prélèvements sociaux, mais
+# aucun texte n'est promulgué et l'administration n'a rien confirmé. Le barème
+# des revenus 2027 relèvera de la loi de finances pour 2028 : celui des revenus
+# 2026 sert de repli. Tout résultat 2027 porte donc la notice.
+FR_2027 = {
+    **FR_2026,
+    "version": "FR-2027",
+    "notice": "FR_2027_PROVISIONAL",
+    "scale_notice": None,      # déjà couvert par la notice de l'année
 }

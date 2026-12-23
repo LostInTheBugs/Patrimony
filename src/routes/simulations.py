@@ -18,6 +18,7 @@ from src.security import _audit, _need
 from src.services.quotes import _yahoo_chart
 from src.tax import TaxInput
 from src.tax import compute as tax_compute
+from src.tax.rules import get_ruleset, ruleset_or_latest
 
 
 router = APIRouter()
@@ -235,7 +236,7 @@ async def fire_montecarlo(request: Request,
 
 
 @router.get("/api/tax-estimate")
-async def tax_estimate(account_id: int, request: Request, year: int = 2026,
+async def tax_estimate(account_id: int, request: Request, year: int = 0,
                        opt: str = "", sub: int = -1):
     """Estimation fiscale « si liquidation aujourd'hui » d'un actif
     (v2026.09.031) : appelle le moteur PUR src/tax (règles FR/LU versionnées)
@@ -244,7 +245,9 @@ async def tax_estimate(account_id: int, request: Request, year: int = 2026,
     (lignes à ids de règles auditable, warnings/assumptions explicites).
     v2026.09.032 : les hypothèses du foyer viennent des settings du membre
     (GET/PUT /api/settings) ; opt=2op|3cn et sub=0|1 surchargent la
-    simulation pour CET appel (options barème / détention substantielle LU)."""
+    simulation pour CET appel (options barème / détention substantielle LU).
+    2026.12.046 : sans ``year``, l'année en cours, avec repli signalé sur les
+    dernières règles connues si elle n'en a pas encore."""
     u = _need(request)
     conn = db()
     try:
@@ -272,9 +275,13 @@ async def tax_estimate(account_id: int, request: Request, year: int = 2026,
         s = _get_settings(conn, u["username"])
         if opt not in ("", "2op", "3cn"):
             return JSONResponse({"detail": "Option invalide (2op|3cn)"}, status_code=400)
+        country = (row["tax_country"] or "").strip().lower()
+        fallback, wanted = False, year or date.today().year
+        if not year:
+            _rules, year, fallback = ruleset_or_latest(country, wanted)
         try:
             res = tax_compute(TaxInput(
-                country=(row["tax_country"] or "").strip().lower(),
+                country=country,
                 asset_class=row["asset_class"],
                 wrapper=row["wrapper"] or "",
                 open_date=row["open_date"] or "",
@@ -308,6 +315,11 @@ async def tax_estimate(account_id: int, request: Request, year: int = 2026,
             "warnings": list(res.warnings),
             "assumptions": list(res.assumptions),
         }
+        notice = get_ruleset(country, year).get("notice")
+        if notice:
+            out["warnings"].append(notice)
+        if fallback:
+            out["warnings"].append("RULESET_FALLBACK")
         if row["currency"] not in (None, "EUR"):
             # estimation en devise native : la conversion fiscale réelle des
             # opérations historiques s'opère au taux de chaque date

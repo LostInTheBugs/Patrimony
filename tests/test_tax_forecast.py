@@ -213,9 +213,9 @@ def test_av_allowance_and_crypto_305(admin_c):
 
 def test_ruleset_fallback_next_year(admin_c):
     _member(admin_c, "tf_fb")
-    d = _run("tf_fb", today=date(2027, 2, 1))
-    assert d["year"] == 2027 and d["ruleset_fallback"] is True
-    assert "RULESET_FALLBACK" in d["warnings"] and d["ruleset"]["fr"] == "FR-2026"
+    d = _run("tf_fb", today=date(2028, 2, 1))
+    assert d["year"] == 2028 and d["ruleset_fallback"] is True
+    assert "RULESET_FALLBACK" in d["warnings"] and d["ruleset"]["fr"] == "FR-2027"
 
 
 def test_api_route(admin_c):
@@ -275,3 +275,145 @@ def test_crowdfunding_lpb_interest_from_withholdings(admin_c):
     assert s["ytd"]["base"] == 170
     items = {i["name"]: i["ytd"] for i in s["items"]}
     assert items == {"La Première Brique": 150, "Bricks.co": 20}
+
+
+# ------------------------------------------------------------ 2026.12.046 : foyer et locations
+def _flat(c, rent, country="fr", start="2026-01-01"):
+    flat = _acc(c, "Appartement", "immobilier", country=country)
+    r = c.post("/api/loc/contracts", json={"account_id": flat, "tenant": "Locataire",
+                                           "rent_monthly": rent, "start_date": start})
+    assert r.status_code == 200, r.text
+    cash = _acc(c, "Encaissements", "comptes", country=country)
+    for m in range(int(start[5:7]), 6):          # loyers encaissés jusqu'à mai
+        p = c.post("/api/loc/payments", json={"contract_id": r.json()["id"], "amount": rent,
+                                              "op_date": f"2026-{m:02d}-03",
+                                              "month": f"2026-{m:02d}", "cash_account_id": cash})
+        assert p.status_code == 200, p.text
+    return flat
+
+
+def _loan(c, flat, **kw):
+    r = c.post("/api/loans", json={"name": "Prêt", "loan_type": "immo", "account_id": flat,
+                                   "principal_initial": 120000, "principal_remaining": 115000,
+                                   "rate_annual": 3, "monthly_payment": 1000,
+                                   "insurance_monthly": 10, "start_date": "2025-12-10", **kw})
+    assert r.status_code == 200, r.text
+
+
+def _interest_2026():
+    rest, tot = 120000.0, 0.0
+    for _ in range(12):
+        it = rest * 0.03 / 12
+        tot, rest = tot + it, rest - (1000 - it)
+    return tot
+
+
+def test_fr_rent_reel_deducts_expenses_and_interest(admin_c):
+    c = _member(admin_c, "tf_reel")
+    flat = _flat(c, 2000)
+    _loan(c, flat)
+    _tx(c, flat, "expense", 1500, "2026-05-10", "Taxe foncière")
+    _tx(c, flat, "expense", 1010, "2026-04-10", "Mensualité du prêt")      # pas une charge
+    _tx(c, flat, "expense", 700, "2025-10-10", "Hors année")
+    r = c.post("/api/income-rules", json={"account_id": flat, "label": "Copropriété", "amount": 300,
+                                          "kind": "expense", "freq": "quarterly",
+                                          "next_date": "2026-07-05"})
+    assert r.status_code == 200, r.text
+    d = _run("tf_reel", settings={"tax_tmi_fr": 30})
+    s = _sec(d, "rent", "fr")
+    interest = _interest_2026() + 120                    # assurance emprunteur comprise
+    net = 24000 - 1500 - 600 - interest
+    assert s["rent"]["regime"] == "reel" and s["rent"]["charges"] == 2100
+    assert s["rent"]["interest"] == pytest.approx(interest, abs=0.02)
+    assert s["projected"]["base"] == 24000
+    assert s["projected"]["taxable"] == pytest.approx(net, abs=0.02)
+    assert s["projected"]["ir"] == pytest.approx(net * 0.30, abs=0.02)
+    assert s["projected"]["ps"] == pytest.approx(net * 0.172, abs=0.02)
+    assert s["rent"]["other_regime_total"] is None        # au-dessus de 15 000 €
+
+
+def test_fr_rent_micro_vs_reel_and_deficit(admin_c):
+    c = _member(admin_c, "tf_micro")
+    flat = _flat(c, 1000)
+    _loan(c, flat)
+    _tx(c, flat, "expense", 3000, "2026-03-10", "Toiture")
+    d = _run("tf_micro", settings={"tax_tmi_fr": 30})
+    s = _sec(d, "rent", "fr")
+    assert s["rent"]["regime"] == "micro" and s["projected"]["taxable"] == 8400
+    assert "FR_REEL_BETTER" in s["warnings"]
+    d2 = _run("tf_micro", settings={"tax_tmi_fr": 30, "tax_rent_real": 1})
+    s2 = _sec(d2, "rent", "fr")
+    assert s2["projected"]["total"] == s["rent"]["other_regime_total"]
+    assert s2["rent"]["other_regime_total"] == s["projected"]["total"]
+    # déficit : les intérêts s'imputent d'abord, le reste des charges est plafonné
+    _tx(c, flat, "expense", 30000, "2026-03-12", "Ravalement")
+    s3 = _sec(_run("tf_micro", settings={"tax_tmi_fr": 30, "tax_rent_real": 1}), "rent", "fr")
+    assert s3["projected"]["total"] == 0 and "FR_FONCIER_DEFICIT" in s3["warnings"]
+    assert s3["rent"]["deficit_global"] == 10700
+
+
+def test_rent_costs_limited_to_rented_period(admin_c):
+    c = _member(admin_c, "tf_window")
+    flat = _flat(c, 1000, country="lu", start="2026-07-01")
+    _tx(c, flat, "expense", 400, "2026-03-10", "Avant la location")
+    _tx(c, flat, "expense", 250, "2026-08-10", "Pendant la location")
+    _loan(c, flat)
+    s = _sec(_run("tf_window", today=date(2026, 9, 15)), "rent", "lu")
+    assert s["rent"]["charges"] == 250
+    full = _interest_2026()
+    assert full * 0.45 < s["rent"]["interest"] < full * 0.5     # juillet → décembre, sans assurance
+    assert "ASSUME_LU_NO_AMORT" in s["assumptions"]
+
+
+def test_salary_only_when_entered(admin_c):
+    c = _member(admin_c, "tf_sal")
+    cash = _acc(c, "Courant", "comptes", country="fr")
+    _tx(c, cash, "income", 2500, "2026-03-28", "Salaire")
+    d = _run("tf_sal")
+    assert d["salary"] is None and d["sections"] == [] and d["ignored"]["activity"] == 2500
+    d = _run("tf_sal", today=date(2026, 12, 31),
+             settings={"tax_salary": 40000, "tax_salary_withheld": 2000})
+    s = _sec(d, "salary", "fr")
+    # 40 000 − 10 % = 36 000 : 11 % de 11 855 à 30 230, 30 % au-delà
+    tax = round((30230 - 11855) * 0.11 + (36000 - 30230) * 0.30, 2)
+    assert s["projected"]["taxable"] == 36000 and s["projected"]["ir"] == tax
+    assert s["ytd"]["ir"] == tax and d["ignored"]["activity"] == 0
+    assert d["salary"]["balance"] == round(tax - 2000, 2) and d["salary"]["marginal"] == 30
+    assert "FR_SCALE_PENDING" in d["warnings"]
+
+
+def test_rent_stacks_on_salary(admin_c):
+    c = _member(admin_c, "tf_stack")
+    _flat(c, 1000)
+    d = _run("tf_stack", settings={"tax_salary": 30000, "tax_salary_country": 1})
+    s = _sec(d, "rent", "fr")
+    # 27 000 de salaire net + 8 400 de loyers : à cheval sur les tranches 11 et 30 %
+    expect = (30230 - 27000) * 0.11 + (27000 + 8400 - 30230) * 0.30
+    decote = max(0, 915 - 0.4525 * (27000 - 11855) * 0.11)
+    assert s["projected"]["ir"] == pytest.approx(expect + decote, abs=0.02)
+    assert "ASSUME_HOUSEHOLD_SCALE" in s["assumptions"]
+
+
+def test_salary_country_unknown_and_2027_notices(admin_c):
+    c = _member(admin_c, "tf_notice")
+    d = _run("tf_notice", settings={"tax_salary": 50000})
+    assert d["salary"] is None and "SALARY_NO_COUNTRY" in d["warnings"]
+    for code, notice in ((1, "FR_2027_PROVISIONAL"), (2, "LU_2027_UNCHECKED")):
+        d = _run("tf_notice", today=date(2027, 2, 1),
+                 settings={"tax_salary": 50000, "tax_salary_country": code})
+        assert notice in d["warnings"] and d["ruleset_fallback"] is False
+    assert c.put("/api/settings", json={"tax_salary": 1000, "tax_parts": 2.5}).status_code == 200
+    assert c.get("/api/settings").json()["tax_parts"] == 2.5
+    assert c.put("/api/settings", json={"tax_lu_class": 4}).status_code == 400
+    assert c.put("/api/settings", json={"tax_salary": -1}).status_code == 400
+
+
+def test_loan_interest_uses_declared_balance(admin_c):
+    from src import loans
+    row = {"rate_annual": 3, "monthly_payment": 1000, "insurance_monthly": 0,
+           "principal_initial": 120000, "principal_remaining": 50000, "start_date": "2024-01-10"}
+    got = loans.year_interest(row, 2026, date(2026, 6, 15))      # remboursé par anticipation
+    assert len(got) == 12 and got["2026-07"][0] == pytest.approx(125)
+    assert got["2026-06"][0] == pytest.approx((51000 / 1.0025) * 0.0025)
+    row.update(monthly_payment=100, principal_remaining=120000)  # in fine
+    assert [v[0] for v in loans.year_interest(row, 2026, date(2026, 6, 15)).values()] == [300] * 12

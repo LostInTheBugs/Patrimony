@@ -136,8 +136,12 @@ class, multi-year history) is hosted for review:
   31 December with the recurring income and lease rents still to come.
   Flat tax or progressive-scale option (France), micro-foncier, life
   insurance annual allowance, crypto €305 threshold, LU 50 % dividend
-  exemption + €1,500 exempt band, RELIBI 20 %; shows what is left out
-  (PEA/life insurance income, salaries, accounts without a tax country).
+  exemption + €1,500 exempt band, RELIBI 20 %. Rents are net of expenses and loan interest outside
+  micro-foncier; salaries are estimated on the household scale once the annual
+  taxable salary is entered (French shares, Luxembourg tax class). Rules for
+  2026 and 2027, with a warning on everything not officially confirmed. Shows
+  what is left out (PEA/life insurance income, accounts without a tax
+  country).
   Behind the same consent wall as the per-asset estimate; exposed via
   `GET /api/tax-forecast`
 - **Annual PDF report** (button on the Evolution page, pick the year): an

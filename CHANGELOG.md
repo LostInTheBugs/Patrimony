@@ -2,6 +2,35 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.046] — 2026-12-23
+
+### Added
+
+- **Tax — rents net of expenses and loan interest**: in Luxembourg and under
+  the French actual-expenses regime, rents are now taxed after the property's
+  expenses (entered on the property or allocated to its cost sheet, plus the
+  recurring ones still to come) and the interest of the linked loans, over the
+  rented period. An expense equal to the loan instalment is not counted as a
+  charge. The page compares micro-foncier with the actual-expenses regime and
+  shows a rental loss.
+- **Tax — salaries**: enter the household annual taxable salary (Settings →
+  Data → Tax assumptions) to estimate its tax with the progressive scale:
+  number of shares, capped family quotient and low-tax relief in France, tax
+  class 1, 1a or 2 in Luxembourg, and the balance after tax withheld at
+  source. Rents of the same country are then added on top of the salary.
+  Without this amount salaries stay listed but not estimated.
+- **Tax — 2027 rules**: rulesets FR-2027 and LU-2027, including the Luxembourg
+  speculation period of 12 months for securities and crypto bought from
+  1 January 2027. What is not officially confirmed is flagged on the page: the
+  French scale (finance act adopted, not promulgated), the carried-over French
+  2027 rates, and the Luxembourg 2027 thresholds (not checked against the
+  official journal).
+
+### Fixed
+
+- **Per-asset tax estimate** used the 2026 rules whatever the date; it now
+  uses the current year and says so when that year has no rules yet.
+
 ## [2026.12.045] — 2026-12-23
 
 ### Added
