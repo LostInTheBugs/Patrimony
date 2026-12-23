@@ -345,9 +345,13 @@ async def cf_curve(request: Request, family: int = 0, member: str = ""):
             " WHERE owner IN (" + ow + ") AND account_id IS NOT NULL",
             owners).fetchall()
         pf2acc = {r["platform"]: r["account_id"] for r in pfs}
-        pid_pf = {r["id"]: r["platform"] for r in conn.execute(
-            "SELECT id, platform FROM cf_projects WHERE owner IN (" + ow + ")",
-            owners).fetchall()}
+        prows = conn.execute(
+            "SELECT id, platform, status, actual_end_date, updated_at"
+            " FROM cf_projects WHERE owner IN (" + ow + ")", owners).fetchall()
+        pid_pf = {r["id"]: r["platform"] for r in prows}
+        # projet perdu : plus rien à recevoir à partir du mois de la perte
+        lost = {r["id"]: crowdfund.loss_date(r, date.today()).isoformat()
+                for r in prows if r["status"] == "perdu"}
         if not pf2acc:
             return {"labels": [], "series": []}
         names = {}
@@ -361,6 +365,12 @@ async def cf_curve(request: Request, family: int = 0, member: str = ""):
             " WHERE owner IN (" + ow + ") AND project_id IS NOT NULL"
             " AND status IN ('Validée','Réussi') ORDER BY op_date, id",
             owners).fetchall()
+        with_ops = {o["project_id"] for o in ops}
+        ops = sorted(
+            [dict(o) for o in ops]
+            + [{"platform": pid_pf[pid], "op_date": d, "project_id": pid, "lost": True}
+               for pid, d in lost.items() if pid in with_ops],
+            key=lambda o: o["op_date"])
         # encours suivi PAR PROJET (plancher 0 par projet) : la plus-value d'une
         # revente ne doit pas « manger » le capital des autres projets
         proj: dict[int, float] = {}
@@ -369,11 +379,12 @@ async def cf_curve(request: Request, family: int = 0, member: str = ""):
             aid = pf2acc.get(o["platform"])
             if aid is None:
                 continue
-            delta = crowdfund.encours_delta(o["platform"], o["type"],
-                                            o["amount"] or 0.0)
+            pid = o["project_id"]
+            delta = (-proj.get(pid, 0.0) if o.get("lost")
+                     else crowdfund.encours_delta(o["platform"], o["type"],
+                                                  o["amount"] or 0.0))
             if not delta:
                 continue
-            pid = o["project_id"]
             proj[pid] = max(0.0, proj.get(pid, 0.0) + delta)
             per.setdefault(aid, {})[o["op_date"][:7]] = None
             # total de la plateforme = somme de ses projets à cette date

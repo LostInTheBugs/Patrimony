@@ -2,6 +2,16 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.048] — 2026-12-23
+
+### Fixed
+
+- **Crowdfunding — lost projects still counted in net worth**: a La Première
+  Brique project set to "Loss / default" kept its unpaid capital in the
+  platform value. It now leaves net worth on the day of the loss (actual end
+  date, otherwise the day the project was last changed); earlier history keeps
+  its value. The outstanding-capital chart drops it on the same date.
+
 ## [2026.12.047] — 2026-12-23
 
 ### Added

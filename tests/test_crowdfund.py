@@ -616,3 +616,54 @@ def test_cf_ingest_bricks_rows_2026_12():
     # base partagée entre modules de test : retirer le jeton créé
     tid = next(x["id"] for x in c.get("/api/tokens").json()["tokens"] if x["name"] == "ext-cf-rows")
     assert c.delete(f"/api/tokens/{tid}").status_code == 200
+
+
+def test_lost_lpb_project_leaves_net_worth_at_loss_date():
+    """2026.12.048 : un projet LPB perdu ne compte plus, à partir du jour de la
+    perte seulement ; l'historique antérieur et les autres projets sont intacts."""
+    today = __import__("datetime").date.today()
+    y = today.year - 1
+    with TestClient(app.app) as c:
+        _login(c, "admin", "admin-test-2026")
+        assert c.put("/api/cf/platforms", json={"platform": "lapremierebrique", "balance": 10,
+                                                "deposited": 310}).status_code == 200
+        body = {"platform": "lapremierebrique", "invested": 100, "status": "retard",
+                "start_date": f"{y}-01-10", "duration_months": 6}
+        pid = c.post("/api/cf/projects", json={**body, "name": "Perdu"}).json()["id"]
+        other = c.post("/api/cf/projects", json={**body, "name": "Autre", "invested": 200}).json()["id"]
+        conn = db_main()
+        for i, (p, amt) in enumerate(((pid, -100), (other, -200))):
+            conn.execute(
+                "INSERT INTO cf_operations (owner, platform, source_id, op_date, type, status,"
+                " project_id, amount, created_at) VALUES ('admin','lapremierebrique',?,?,"
+                "'Souscription au projet X','Réussi',?,?,'x')", (f"l{i}", f"{y}-01-10", p, amt))
+        conn.commit()
+        conn.close()
+
+        def values():
+            conn = db_main()
+            try:
+                return {r["val_date"]: r["value"] for r in conn.execute(
+                    "SELECT v.val_date, v.value FROM valuations v JOIN cf_platforms p"
+                    " ON p.account_id=v.account_id WHERE p.platform='lapremierebrique'")}
+            finally:
+                conn.close()
+
+        assert c.post("/api/cf/refresh").status_code == 200
+        before = values()
+        assert before[today.isoformat()] == 310
+        r = c.put(f"/api/cf/projects/{pid}", json={
+            **body, "name": "Perdu", "status": "perdu", "actual_end_date": f"{y}-06-15"})
+        assert r.status_code == 200
+        after = values()
+        assert after[today.isoformat()] == 210
+        assert after[f"{y}-05-31"] == before[f"{y}-05-31"] == 310
+        assert after[f"{y}-06-30"] == 210
+        curve = c.get("/api/cf/curve").json()
+        serie = dict(zip(curve["labels"], curve["series"][0]["values"]))
+        assert (serie[f"{y}-05"], serie[f"{y}-06"]) == (300, 200)
+        assert curve["series"][0]["values"][-1] == 200
+        # sans date de fin : perte datée de la modification du projet (aujourd'hui)
+        c.put(f"/api/cf/projects/{pid}", json={**body, "name": "Perdu", "status": "perdu"})
+        now = values()
+        assert now[today.isoformat()] == 210 and now[f"{y}-06-30"] == 310
