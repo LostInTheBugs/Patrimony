@@ -1,4 +1,4 @@
-"""Fiscalité prévisionnelle — moteur (2026.12.037).
+"""Fiscalité prévisionnelle — moteur (2026.12.037, foyer et locations : 2026.12.046).
 
 Estime l'impôt de l'année civile en cours (France / Luxembourg) sur ce qui
 est déjà saisi dans Patrimony, et ce qu'il deviendrait d'ici au 31 décembre
@@ -24,9 +24,18 @@ avec les revenus déjà programmés :
   pas encore encaissés. Les plus-values ne sont pas projetées (aucune vente
   future n'est supposée).
 
-Hors périmètre (affichés, jamais taxés en silence) : revenus d'activité et
-autres revenus des comptes courants (barème du foyer inconnu), revenus de
-crypto (staking), métaux et divers, revenus logés dans un PEA ou une assurance
+- **locations** : au régime réel (France) et au Luxembourg, les loyers sont
+  imposés nets des charges du bien (dépenses saisies sur le bien ou imputées à
+  sa fiche de coûts, règles de dépense à venir) et des intérêts d'emprunt des
+  crédits liés (src/loans.year_interest), sur la période louée ;
+- **salaires** : calculés seulement si le salaire imposable annuel du foyer est
+  saisi (réglage ``tax_salary``) : barème, parts ou classe d'impôt. Les loyers
+  du même pays s'ajoutent alors au salaire dans le barème, au lieu du taux
+  marginal d'hypothèse. L'impôt « à ce jour » est la part écoulée de l'année.
+
+Hors périmètre (affichés, jamais taxés en silence) : revenus des comptes
+courants tant que le salaire imposable n'est pas saisi (le montant versé n'est
+pas le montant imposable), revenus de crypto (staking), métaux et divers, revenus logés dans un PEA ou une assurance
 vie (taxés seulement au retrait), comptes sans pays fiscal.
 
 Les taux viennent des rulesets versionnés src/tax/rules_fr.py / rules_lu.py ;
@@ -39,18 +48,24 @@ appel réseau.
 
 from datetime import date
 
-from src import fx
+from src import fx, loans
 from src.household import _members, _rule_months, _step, _ym
 from src.tax import TaxInput
 from src.tax import compute as tax_compute
-from src.tax.rules import RULESETS, get_ruleset
+from src.tax.rules import ruleset_or_latest as _ruleset
+from src.tax.scale import household_tax, marginal_rate, net_salary
 
 COUNTRIES = ("fr", "lu")
 
 # codes stables (le front les traduit)
 W_NO_TMI_FR = "FR_NO_TMI"
-W_FONCIER_REEL = "FR_FONCIER_REEL_GROSS"
-W_LU_RENT_GROSS = "LU_RENT_GROSS"
+W_REEL_BETTER = "FR_REEL_BETTER"
+W_DEFICIT = "FR_FONCIER_DEFICIT"
+W_LU_LOSS = "LU_RENT_LOSS"
+W_NO_COSTS = "RENT_NO_COSTS"
+W_SALARY_NO_COUNTRY = "SALARY_NO_COUNTRY"
+W_SALARY_OTHER_YEAR = "SALARY_OTHER_YEAR"
+W_FAMILY = "HOUSEHOLD_FAMILY"
 W_NO_VALUATION = "GAIN_NO_VALUATION"
 W_RULESET_FALLBACK = "RULESET_FALLBACK"
 W_FX_MISSING = "FX_MISSING"
@@ -61,6 +76,9 @@ A_PFU = "ASSUME_PFU"
 A_2OP = "ASSUME_2OP"
 A_MICRO_FONCIER = "ASSUME_MICRO_FONCIER"
 A_PROPORTIONAL = "ASSUME_PROPORTIONAL_GAIN"
+A_HOUSEHOLD = "ASSUME_HOUSEHOLD_SCALE"
+A_RENT_COSTS = "ASSUME_RENT_COSTS"
+A_LU_NO_AMORT = "ASSUME_LU_NO_AMORT"
 A_NO_FUTURE_SALES = "ASSUME_NO_FUTURE_SALES"
 
 GAIN_CLASSES = {"bourse", "crypto"}       # + tout compte PEA / AV
@@ -69,17 +87,6 @@ SHELTER_WRAPPERS = {"pea", "av"}
 
 def _r2(x: float) -> float:
     return round(x + 0.0, 2) + 0.0
-
-
-def _ruleset(country: str, year: int) -> tuple[dict, int, bool]:
-    """(ruleset, année du ruleset, repli ?) — repli sur le plus récent ≤ year,
-    sinon le plus ancien disponible."""
-    try:
-        return get_ruleset(country, year), year, False
-    except KeyError:
-        ys = sorted(int(k.split("-")[1]) for k in RULESETS if k.startswith(country.upper() + "-"))
-        best = max([y for y in ys if y <= year] or [ys[0]])
-        return get_ruleset(country, best), best, True
 
 
 def _eur(conn, amount: float, ccy: str, d_iso: str, override=None) -> float | None:
@@ -170,37 +177,129 @@ def _tax_interest(country, amount, rules, ry, st, opt):
     return _amounts(amount, amount, ir, 0.0), lines, [], [A_RELIBI]
 
 
-def _tax_rent(country, amount, rules, ry, st):
-    if amount <= 0:
+def _tax_rent(country, amt, rules, ry, st, regime, house=None):
+    """Impôt sur les loyers. ``amt`` = {gross, charges, interest} ; ``regime`` =
+    micro | reel (FR) ; ``house(x)`` = (impôt, contribution) ajoutés au salaire
+    du foyer par x € de revenu, None si le salaire n'est pas connu."""
+    gross = amt["gross"]
+    if gross <= 0:
         return _empty_amounts(), [], [], []
-    if country == "fr":
-        if st["tmi_fr"] <= 0:
-            return _empty_amounts(), [_ln("GROSS_INCOME", "gross", amount)], [W_NO_TMI_FR], []
-        warns, assumps = [], []
-        lines = [_ln("GROSS_INCOME", "gross", amount)]
-        if amount <= rules["micro_foncier_seuil"]:
-            ab = amount * rules["micro_foncier_abattement"]
-            lines.append(_ln(f"FR_MICRO_FONCIER_{ry}", "allowance", -ab,
-                             _r2(rules["micro_foncier_abattement"] * 100)))
-            taxable = amount - ab
-            assumps.append(A_MICRO_FONCIER)
-        else:
-            taxable = amount
-            warns.append(W_FONCIER_REEL)
-        ir = taxable * st["tmi_fr"]
-        ps = taxable * rules["foncier_ps"]
-        lines += [_ln("TAXABLE_INCOME", "taxable", taxable),
-                  _ln(f"FR_FONCIER_IR_{ry}", "ir", ir, _r2(st["tmi_fr"] * 100)),
-                  _ln(f"FR_FONCIER_PS_{ry}", "ps", ps, _r2(rules["foncier_ps"] * 100))]
-        return _amounts(amount, taxable, ir, ps), lines, warns, assumps + ["ASSUME_TMI_FR"]
-    ir = amount * st["tmi_lu"]
-    fund = ir * rules["fonds_emploi_7pct"]
-    cadep = amount * rules["cadep_1p4"]
-    lines = [_ln("GROSS_INCOME", "gross", amount), _ln("TAXABLE_INCOME", "taxable", amount),
-             _ln(f"LU_LOYERS_IR_{ry}", "ir", ir, _r2(st["tmi_lu"] * 100)),
-             _ln(f"LU_FONDS_EMPLOI_{ry}", "extra", fund, _r2(rules["fonds_emploi_7pct"] * 100)),
-             _ln(f"LU_CADEP_{ry}", "ps", cadep, _r2(rules["cadep_1p4"] * 100))]
-    return _amounts(amount, amount, ir, cadep, fund), lines, [W_LU_RENT_GROSS], ["ASSUME_TMI_LU"]
+    fr = country == "fr"
+    lines, warns, assumps = [_ln("GROSS_INCOME", "gross", gross)], [], []
+    if fr and house is None and st["tmi_fr"] <= 0:
+        return _empty_amounts(), lines, [W_NO_TMI_FR], []
+    if fr and regime == "micro":
+        ab = gross * rules["micro_foncier_abattement"]
+        lines.append(_ln(f"FR_MICRO_FONCIER_{ry}", "allowance", -ab,
+                         _r2(rules["micro_foncier_abattement"] * 100)))
+        taxable = gross - ab
+        assumps.append(A_MICRO_FONCIER)
+    else:
+        charges, interest = amt["charges"], amt["interest"]
+        if charges:
+            lines.append(_ln("RENT_CHARGES", "charges", -charges))
+        if interest:
+            lines.append(_ln("RENT_INTEREST", "interest", -interest))
+        if not charges and not interest:
+            warns.append(W_NO_COSTS)
+        net = gross - charges - interest
+        taxable = max(0.0, net)
+        if net < 0:
+            warns.append(W_DEFICIT if fr else W_LU_LOSS)
+        assumps.append(A_RENT_COSTS)
+        if not fr:
+            assumps.append(A_LU_NO_AMORT)
+    lines.append(_ln("TAXABLE_INCOME", "taxable", taxable))
+    if house is not None:
+        ir, fund = house(taxable)
+        pct = None
+        assumps.append(A_HOUSEHOLD)
+    else:
+        tmi = st["tmi_fr" if fr else "tmi_lu"]
+        ir, pct = taxable * tmi, _r2(tmi * 100)
+        fund = 0.0 if fr else ir * rules["fonds_emploi_7pct"]
+        assumps.append("ASSUME_TMI_FR" if fr else "ASSUME_TMI_LU")
+    lines.append(_ln(f"FR_FONCIER_IR_{ry}" if fr else f"LU_LOYERS_IR_{ry}", "ir", ir, pct))
+    if fund:
+        lines.append(_ln(f"LU_FONDS_EMPLOI_{ry}", "extra", fund))
+    rate = rules["foncier_ps" if fr else "cadep_1p4"]
+    ps = taxable * rate
+    lines.append(_ln(f"FR_FONCIER_PS_{ry}" if fr else f"LU_CADEP_{ry}", "ps", ps, _r2(rate * 100)))
+    return _amounts(gross, taxable, ir, ps, fund), lines, warns, assumps
+
+
+# ------------------------------------------------------------ charges des locations
+def _rent_window(leases: list, year: int) -> tuple[str, str]:
+    """Mois loués de l'année : du premier bail à la fin du dernier (vacance
+    entre deux baux comprise) ; toute l'année si le bien n'a pas de bail."""
+    lo, hi = f"{year}-01", f"{year}-12"
+    if not leases:
+        return lo, hi
+    start = min((c["start_date"] or lo)[:7] for c in leases)
+    end = max((c["end_date"] or f"{year}-12")[:7] for c in leases)
+    return max(lo, start), min(hi, end)
+
+
+def _property_costs(conn, acc, leases: list, year: int, today: date, upto: str,
+                    projecting: bool, fx_missing: list) -> dict:
+    """Charges et intérêts déductibles d'un bien loué, en EUR :
+    {charges: {ytd, future}, interest: {ytd, future}}. Une dépense égale à la
+    mensualité d'un crédit du bien est un remboursement de prêt, pas une charge."""
+    fr = (acc["_country"] == "fr")
+    lo, hi = _rent_window(leases, year)
+    out = {k: {"ytd": 0.0, "future": 0.0} for k in ("charges", "interest")}
+    credits = conn.execute(
+        "SELECT * FROM loans WHERE active=1 AND owner=? AND (account_id=? OR id IN"
+        " (SELECT loan_id FROM tco_items WHERE account_id=? AND kind='immo' AND active=1))",
+        (acc["owner"], acc["id"], acc["id"])).fetchall()
+    dues = []
+    for ln in credits:
+        pay, ins = float(ln["monthly_payment"] or 0), float(ln["insurance_monthly"] or 0)
+        dues += [pay, pay + ins] if pay else []
+        for ym, (it, insurance) in loans.year_interest(ln, year, today).items():
+            if not lo <= ym <= hi:
+                continue
+            # l'assurance emprunteur n'est déductible des loyers qu'en France
+            v = _eur(conn, it + (insurance if fr else 0.0), ln["currency"],
+                     min(f"{ym}-28", today.isoformat()))
+            if v is None:
+                fx_missing.append(ln["name"])
+                break
+            future = projecting and ym > _ym(today.year, today.month)
+            out["interest"]["future" if future else "ytd"] += v
+
+    def is_due(amount):
+        return any(abs(amount - x) <= 1.0 for x in dues)
+
+    for t in conn.execute(
+            "SELECT DISTINCT t.id, substr(t.op_date,1,10) d, t.amount, a.currency, a.fx_override, a.name"
+            " FROM transactions t JOIN accounts a ON a.id=t.account_id"
+            " LEFT JOIN tco_imputations i ON i.transaction_id=t.id"
+            " LEFT JOIN tco_items k ON k.id=i.item_id AND k.kind='immo'"
+            " WHERE t.kind='expense' AND a.owner=? AND substr(t.op_date,1,10) BETWEEN ? AND ?"
+            # une dépense imputée suit sa fiche ; sinon, le compte qui la porte
+            " AND (k.account_id=? OR (i.item_id IS NULL AND t.account_id=?))",
+            (acc["owner"], f"{lo}-01", min(f"{hi}-31", upto), acc["id"], acc["id"])):
+        amount = float(t["amount"] or 0)
+        if is_due(amount):
+            continue
+        v = _eur(conn, amount, t["currency"], t["d"], t["fx_override"])
+        if v is None:
+            fx_missing.append(t["name"])
+            continue
+        out["charges"]["ytd"] += v
+    if projecting:
+        for r in conn.execute("SELECT * FROM income_rules WHERE account_id=? AND active=1"
+                              " AND kind='expense'", (acc["id"],)):
+            amount = float(r["amount"] or 0)
+            n = len(_rule_months(r["next_date"], _step(r["freq"], r["months_int"]),
+                                 max(lo, _ym(today.year, today.month)), hi, after=today))
+            if not n or is_due(amount):
+                continue
+            v = _eur(conn, amount * n, acc["currency"], today.isoformat(), acc["fx_override"])
+            if v is not None:
+                out["charges"]["future"] += v
+    return out
 
 
 # ------------------------------------------------------------ plus-values
@@ -274,6 +373,10 @@ def forecast(conn, owners: list[str], settings: dict, today: date | None = None,
           "tmi_lu": float(settings.get("tax_tmi_lu") or 0) / 100.0,
           "married": bool(settings.get("tax_married")),
           "av_150k": bool(settings.get("tax_av_150k", 1))}
+    salary = float(settings.get("tax_salary") or 0)
+    parts = float(settings.get("tax_parts") or 0)
+    klass = {1: "1", 2: "2", 3: "1a"}.get(int(settings.get("tax_lu_class") or 0),
+                                          "2" if st["married"] else "1")
     rules, ryear, fallback = {}, {}, False
     for c in COUNTRIES:
         rules[c], ryear[c], fb = _ruleset(c, year)
@@ -292,6 +395,7 @@ def forecast(conn, owners: list[str], settings: dict, today: date | None = None,
     # buckets : (nature, pays) → {ytd, future, items{aid: {ytd, future}}}
     buckets: dict = {}
     sheltered: dict[int, dict] = {}
+    activity_by_country: dict[str, float] = {}
     ignored = {"activity": 0.0, "crypto": 0.0, "other": 0.0, "no_country": 0.0}
 
     def add(nature, a, amount, future=False):
@@ -333,6 +437,9 @@ def forecast(conn, owners: list[str], settings: dict, today: date | None = None,
             s = sheltered.setdefault(a["id"], {"ytd": 0.0, "future": 0.0})
             s["future" if future else "ytd"] += amount
         elif nat in ("activity", "crypto", "other"):
+            if nat == "activity" and country_of(a):
+                activity_by_country[country_of(a)] = (
+                    activity_by_country.get(country_of(a), 0.0) + amount)
             if not future:
                 ignored[nat] += amount
         else:
@@ -477,6 +584,82 @@ def forecast(conn, owners: list[str], settings: dict, today: date | None = None,
                  "asset_class": accs[aid]["asset_class"], "ytd": _r2(v["ytd"]),
                  "future": _r2(v["future"])} for aid, v in b["items"].items()]
 
+    # salaires du foyer : seulement si le montant imposable annuel est saisi
+    salary_info, house_fn, scale_used = None, {}, set()
+    if salary > 0:
+        code = int(settings.get("tax_salary_country") or 0)
+        sc = {1: "fr", 2: "lu"}.get(code) or (
+            max(sorted(activity_by_country), key=activity_by_country.get)
+            if activity_by_country else default_country)
+        if not sc:
+            warn_global.append(W_SALARY_NO_COUNTRY)
+        else:
+            r, ry = rules[sc], ryear[sc]
+            hh = {"rules": r, "married": st["married"], "parts": parts, "klass": klass}
+            net, ded = net_salary(sc, salary, r)
+            ir, fund = household_tax(sc, net, **hh)
+            st["tmi_" + sc] = marginal_rate(sc, net, **hh)
+
+            def house(x, sc=sc, net=net, ir=ir, fund=fund, hh=hh):
+                a, b = household_tax(sc, net + x, **hh)
+                return a - ir, b - fund
+
+            house_fn[sc] = house
+            scale_used.add(sc)
+            days = (date(year, 12, 31) - date(year, 1, 1)).days + 1
+            share = today.timetuple().tm_yday / days if projecting else 1.0
+            am_y = _amounts(salary * share, net * share, ir * share, 0.0, fund * share)
+            am_p = _amounts(salary, net, ir, 0.0, fund)
+            lines = [_ln("GROSS_INCOME", "gross", salary),
+                     _ln(f"{sc.upper()}_SALARY_ALLOWANCE_{ry}", "allowance", -ded),
+                     _ln("TAXABLE_INCOME", "taxable", net),
+                     _ln(f"{sc.upper()}_SCALE_{ry}", "ir", ir)]
+            if fund:
+                lines.append(_ln(f"LU_FONDS_EMPLOI_{ry}", "extra", fund))
+            accumulate(sc, "ytd", am_y)
+            accumulate(sc, "projected", am_p)
+            sections.append({
+                "key": "salary", "country": sc, "ruleset": r["version"],
+                "ytd": am_y, "projected": am_p, "lines": lines,
+                "warnings": [] if projecting else [W_SALARY_OTHER_YEAR],
+                "assumptions": ["ASSUME_FR_SALARY" if sc == "fr" else "ASSUME_LU_SALARY"],
+                "items": []})
+            withheld = float(settings.get("tax_salary_withheld") or 0)
+            salary_info = {
+                "country": sc, "amount": _r2(salary), "tax": am_p["total"],
+                "withheld": _r2(withheld), "balance": _r2(am_p["total"] - withheld),
+                "marginal": _r2(st["tmi_" + sc] * 100),
+                "parts": max(parts, 2.0 if st["married"] else 1.0) if sc == "fr" else None,
+                "lu_class": klass if sc == "lu" else None}
+            ignored["activity"] = 0.0
+            if len(owners) > 1 and not st["married"]:
+                warn_global.append(W_FAMILY)
+
+    # loyers : charges et intérêts des biens qui ont des loyers dans l'année
+    rent_amounts: dict[str, dict] = {}
+    rent_regime: dict[str, str] = {}
+    for c in COUNTRIES:
+        b = buckets.get(("rent", c))
+        if not b:
+            continue
+        cost = {k: {"ytd": 0.0, "future": 0.0} for k in ("charges", "interest")}
+        for aid, it in b["items"].items():
+            pc = _property_costs(conn, {**dict(accs[aid]), "_country": c},
+                                 [x for x in leases if x["prop_id"] == aid],
+                                 year, today, upto, projecting, fx_missing)
+            it["charges"] = pc["charges"]["ytd"] + pc["charges"]["future"]
+            it["interest"] = pc["interest"]["ytd"] + pc["interest"]["future"]
+            for k in cost:
+                for w in ("ytd", "future"):
+                    cost[k][w] += pc[k][w]
+        rent_amounts[c] = {
+            "ytd": {"gross": b["ytd"], **{k: v["ytd"] for k, v in cost.items()}},
+            "projected": {"gross": b["ytd"] + b["future"],
+                          **{k: v["ytd"] + v["future"] for k, v in cost.items()}}}
+        micro = (c == "fr" and not settings.get("tax_rent_real")
+                 and rent_amounts[c]["projected"]["gross"] <= rules[c]["micro_foncier_seuil"])
+        rent_regime[c] = "micro" if micro else "reel"
+
     # revenus : dividendes d'abord (tranche LU partagée avec rien d'autre :
     # les intérêts LU sont supposés soumis à la RELIBI libératoire)
     for c in COUNTRIES:
@@ -494,18 +677,41 @@ def forecast(conn, owners: list[str], settings: dict, today: date | None = None,
                 elif nature == "interest":
                     am, lines, w, asm = _tax_interest(c, amount, r, ry, st, opt)
                 elif nature == "rent":
-                    am, lines, w, asm = _tax_rent(c, amount, r, ry, st)
+                    am, lines, w, asm = _tax_rent(c, rent_amounts[c][key], r, ry, st,
+                                                  rent_regime[c], house_fn.get(c))
                 else:   # livrets réglementés FR : exonérés
                     am = _amounts(amount, 0, 0, 0)
                     lines = [_ln("GROSS_INCOME", "gross", amount), _ln("FR_LIVRET_EXO", "exempt", 0.0)]
                     w, asm = [], [A_LIVRET]
                 res[key] = (am, lines, w, asm)
                 accumulate(c, key, am)
-            sections.append({
+            sec = {
                 "key": nature, "country": c, "ruleset": r["version"],
                 "ytd": res["ytd"][0], "projected": res["projected"][0],
                 "lines": res["projected"][1], "warnings": res["projected"][2],
-                "assumptions": res["projected"][3], "items": items_of(b)})
+                "assumptions": res["projected"][3], "items": items_of(b)}
+            if nature == "rent":
+                pr = rent_amounts[c]["projected"]
+                net = pr["gross"] - pr["charges"] - pr["interest"]
+                sec["rent"] = {"regime": rent_regime[c], "gross": _r2(pr["gross"]),
+                               "charges": _r2(pr["charges"]), "interest": _r2(pr["interest"]),
+                               "net": _r2(net), "other_regime_total": None}
+                for x in sec["items"]:
+                    x["charges"] = _r2(b["items"][x["account_id"]]["charges"])
+                    x["interest"] = _r2(b["items"][x["account_id"]]["interest"])
+                if c == "fr" and rent_regime[c] == "reel" and net < 0:
+                    # intérêts d'abord imputés sur les loyers : seul le reste des
+                    # charges peut réduire le revenu global, dans la limite
+                    over = max(0.0, pr["charges"] - max(0.0, pr["gross"] - pr["interest"]))
+                    sec["rent"]["deficit_global"] = _r2(min(over, r["foncier_deficit_global"]))
+                if (c == "fr" and W_NO_TMI_FR not in sec["warnings"]
+                        and pr["gross"] <= r["micro_foncier_seuil"]):
+                    other = "reel" if rent_regime[c] == "micro" else "micro"
+                    alt = _tax_rent(c, pr, r, ry, st, other, house_fn.get(c))[0]
+                    sec["rent"]["other_regime_total"] = alt["total"]
+                    if other == "reel" and alt["total"] < sec["projected"]["total"]:
+                        sec["warnings"].append(W_REEL_BETTER)
+            sections.append(sec)
 
     # plus-values : CTO et crypto FR agrégés (compensation des pertes de
     # l'année), le reste compte par compte (durée de détention propre)
@@ -574,7 +780,7 @@ def forecast(conn, owners: list[str], settings: dict, today: date | None = None,
                              "lines": [_ln(f"FR_AV_ABATT_ANNUEL_{ry}", "allowance", -cut)],
                              "warnings": [], "assumptions": [], "items": []})
 
-    order = {"dividends": 0, "interest": 1, "rent": 2, "livret": 3}
+    order = {"salary": -1, "dividends": 0, "interest": 1, "rent": 2, "livret": 3}
     sections.sort(key=lambda s: (s["country"], order.get(s["key"], 4 if s["key"] != "av_allowance" else 5)))
 
     warnings = sorted(set(warn_global))
@@ -584,6 +790,11 @@ def forecast(conn, owners: list[str], settings: dict, today: date | None = None,
         warnings.append(W_FX_MISSING)
     assumptions = [A_NO_FUTURE_SALES] if projecting else []
     used = sorted({s["country"] for s in sections})
+    for c in used:
+        if rules[c].get("notice"):
+            warnings.append(rules[c]["notice"])
+        if c in scale_used and rules[c].get("scale_notice"):
+            warnings.append(rules[c]["scale_notice"])
     return {
         "year": year, "today": today.isoformat(), "projecting": projecting,
         "ruleset": {c: rules[c]["version"] for c in COUNTRIES},
@@ -591,6 +802,7 @@ def forecast(conn, owners: list[str], settings: dict, today: date | None = None,
         "default_country": default_country,
         "settings": {"tmi_fr": _r2(st["tmi_fr"] * 100), "tmi_lu": _r2(st["tmi_lu"] * 100),
                      "married": st["married"], "av_150k": st["av_150k"]},
+        "salary": salary_info,
         "countries": used,
         "totals": tot, "by_country": by_country,
         "sections": sections,

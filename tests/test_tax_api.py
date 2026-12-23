@@ -66,7 +66,7 @@ def test_estimation_cto_fr_complete():
         admin_c = _setup_admin()
     c = _mk_member(admin_c, "ta-cto")
     aid = _mk_asset(c, "CTO test", wrapper="cto")
-    r = c.get(f"/api/tax-estimate?account_id={aid}")
+    r = c.get(f"/api/tax-estimate?account_id={aid}&year=2026")
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["regime"] == "cto"
@@ -156,3 +156,20 @@ def test_actif_non_eur_warning_devise():
     aid = r.json()["id"]
     d = c.get(f"/api/tax-estimate?account_id={aid}").json()
     assert "FX_DEVISE_NON_EUR" in d["warnings"]
+
+
+def test_annee_par_defaut_en_cours_ou_repli_signale():
+    """Sans année : l'année en cours, ou les dernières règles avec un avertissement."""
+    from datetime import date
+    global admin_c
+    if admin_c is None:
+        admin_c = _setup_admin()
+    c = _mk_member(admin_c, "ta-year")
+    aid = _mk_asset(c, "CTO", wrapper="cto")
+    d = c.get(f"/api/tax-estimate?account_id={aid}").json()
+    if date.today().year <= 2027:
+        assert d["ruleset_version"] == f"FR-{date.today().year}"
+    else:
+        assert "RULESET_FALLBACK" in d["warnings"]
+    d = c.get(f"/api/tax-estimate?account_id={aid}&year=2027").json()
+    assert "FR_2027_PROVISIONAL" in d["warnings"]

@@ -70,6 +70,12 @@ class SettingsIn(BaseModel):
     tax_married: int | None = None
     tax_av_150k: int | None = None
     tax_substantial: int | None = None
+    tax_salary: float | None = None
+    tax_salary_withheld: float | None = None
+    tax_salary_country: int | None = None
+    tax_parts: float | None = None
+    tax_lu_class: int | None = None
+    tax_rent_real: int | None = None
     fire_return: float | None = None
     fire_inflation: float | None = None
     fire_swr: float | None = None

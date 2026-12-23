@@ -91,4 +91,41 @@ LU_2026 = {
     "rcm_tranche_exoneree": 1500.0,
     "rcm_tranche_exoneree_couple": 3000.0,
     "relibi": 0.20,
+
+    # --- Barème du foyer (année d'imposition 2026 ; 2026.12.046) ---
+    # Tarif de l'art. 118 LIR en vigueur depuis 2025 (Chambre des salariés,
+    # « Droit fiscal, les salariés et leur déclaration d'impôt », 05/2026).
+    # Classe 2 : splitting ; classe 1a : art. 120bis.
+    "scale": [(0.0, 0.00), (13230.0, 0.08), (15435.0, 0.09), (17640.0, 0.10),
+              (19845.0, 0.11), (22050.0, 0.12), (24255.0, 0.14), (26550.0, 0.16),
+              (28845.0, 0.18), (31140.0, 0.20), (33435.0, 0.22), (35730.0, 0.24),
+              (38025.0, 0.26), (40320.0, 0.28), (42615.0, 0.30), (44910.0, 0.32),
+              (47205.0, 0.34), (49500.0, 0.36), (51795.0, 0.38), (54090.0, 0.39),
+              (117450.0, 0.40), (176160.0, 0.41), (234870.0, 0.42)],
+    "class_1a_ref": 79380.0,
+    "class_1a_max_rate": 0.39,
+    "solidarity_limit": 150000.0,     # 9 % au-delà (doublé en classe 2)
+    "salary_costs_flat": 540.0,       # forfait frais d'obtention (un salarié)
+    "special_expenses_flat": 480.0,   # forfait dépenses spéciales
+}
+
+# Année d'imposition 2027 : budget 2027 (projet n° 8800) voté le 16/12/2026,
+# loi du 18/12/2026. Tarif relevé d'une tranche indiciaire (2,5 %) ; délai de
+# spéculation des biens meubles (titres, crypto) porté de 6 à 12 mois pour les
+# acquisitions à partir du 01/01/2027. Seuils relevés dans des publications
+# spécialisées (financialservices.lu, Stibbe, Arendt), PAS dans le Mémorial,
+# illisible lors de la vérification → notice LU_2027_UNCHECKED.
+LU_2027 = {
+    **LU_2026,
+    "version": "LU-2027",
+    "notice": "LU_2027_UNCHECKED",
+    "scale": [(0.0, 0.00), (13565.0, 0.08), (15830.0, 0.09), (18095.0, 0.10),
+              (20360.0, 0.11), (22625.0, 0.12), (24890.0, 0.14), (27245.0, 0.16),
+              (29600.0, 0.18), (31955.0, 0.20), (34310.0, 0.22), (36665.0, 0.24),
+              (39020.0, 0.26), (41375.0, 0.28), (43730.0, 0.30), (46085.0, 0.32),
+              (48440.0, 0.34), (50795.0, 0.36), (53150.0, 0.38), (55505.0, 0.39),
+              (120449.0, 0.40), (180626.0, 0.41), (240803.0, 0.42)],
+    "class_1a_ref": 81390.0,
+    "movable_new_cutoff": "2027-01-01",
+    "movable_new_months": 12,
 }

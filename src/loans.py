@@ -267,6 +267,71 @@ def paid_breakdown(conn: sqlite3.Connection, loan_id: int,
     }
 
 
+def year_interest(row, year: int, today: date | None = None) -> dict[str, tuple[float, float]]:
+    """{AAAA-MM: (intérêts, assurance)} des échéances de l'année ``year``.
+
+    Échéancier théorique depuis ``start_date`` (comme paid_breakdown), sauf s'il
+    s'écarte de plus de 5 % du capital initial du restant dû DÉCLARÉ
+    (remboursement anticipé, taux révisé) ou si la date de départ manque : les
+    intérêts sont alors reconstruits à partir du restant déclaré d'aujourd'hui.
+    Un crédit qui ne s'amortit pas (in fine) porte ses intérêts chaque mois."""
+    today = today or date.today()
+    r = (row["rate_annual"] or 0) / 100.0 / 12.0
+    pay = float(row["monthly_payment"] or 0)
+    ins = float(row["insurance_monthly"] or 0)
+    p0 = float(row["principal_initial"] or 0)
+    declared = float(row["principal_remaining"] or 0)
+    cur = today.year * 12 + today.month - 1
+    first, last = year * 12, year * 12 + 11
+
+    def key(n):
+        return f"{n // 12:04d}-{n % 12 + 1:02d}"
+
+    try:
+        sd = date.fromisoformat((row["start_date"] or "")[:10])
+        start = sd.year * 12 + sd.month - 1
+    except ValueError:
+        start = None
+
+    out: dict[str, tuple[float, float]] = {}
+    if start is not None and p0 > 0 and pay > p0 * r:
+        rest, now_rest = p0, p0
+        for n in range(start + 1, start + 1 + _SIM_MAX):
+            if rest <= 1e-9:
+                break
+            it = rest * r
+            if first <= n <= last:
+                out[key(n)] = (it, ins)
+            rest = max(0.0, rest - (pay - it))
+            if n <= cur:
+                now_rest = rest
+        if abs(now_rest - declared) <= 0.05 * p0:
+            return out
+        out = {}
+    if declared <= 0:
+        return out
+    if pay <= declared * r:                     # in fine
+        for n in range(max(first, (start or first - 1) + 1), last + 1):
+            out[key(n)] = (declared * r, ins)
+        return out
+    rest = declared                             # mois à venir
+    for n in range(cur + 1, last + 1):
+        if rest <= 1e-9:
+            break
+        it = rest * r
+        if n >= first:
+            out[key(n)] = (it, ins)
+        rest = max(0.0, rest - (pay - it))
+    rest = declared                             # mois passés, à rebours
+    for n in range(cur, first - 1, -1):
+        if start is not None and n <= start:
+            break
+        rest = (rest + pay) / (1 + r)
+        if n <= last:
+            out[key(n)] = (rest * r, ins)
+    return out
+
+
 def _count_schedule(P0: float, r: float, M: float, n: int) -> int:
     """Nombre d'échéances réellement versées jusqu'au terme (sans la borne
     « aujourd'hui ») : la dernière échéance ajustée compte, le plafond n non."""

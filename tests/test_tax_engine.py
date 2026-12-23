@@ -20,6 +20,7 @@ from src.tax import (
     TaxInput, classify, compute,
 )
 from src.tax.rules import get_ruleset
+from src.tax.scale import fr_tax, lu_tax, marginal_rate
 
 ASOF = date(2026, 9, 6)
 
@@ -409,3 +410,46 @@ class TestNonSilence:
                       open_date="2026-08-01",
                       acquisition_cost=100000.0, current_value=110000.0))
         assert A_TMI_LU in r.assumptions
+
+
+# ------------------------------------------------------------- barème du foyer (2026.12.046)
+class TestBareme:
+    FR, LU, LU27 = get_ruleset("fr", 2026), get_ruleset("lu", 2026), get_ruleset("lu", 2027)
+
+    def test_fr_quotient_et_decote(self):
+        assert fr_tax(11855, self.FR, False) == 0
+        brut = (30000 - 11855) * 0.11
+        assert fr_tax(30000, self.FR, False) == pytest.approx(brut - (915 - 0.4525 * brut))
+        # couple, 3 parts : l'avantage des 2 demi-parts est plafonné
+        two = 2 * ((30230 - 11855) * 0.11 + (75000 - 30230) * 0.30)
+        assert fr_tax(150000, self.FR, True, 3) == pytest.approx(two - 2 * 1847)
+        assert fr_tax(60000, self.FR, True, 3) < fr_tax(60000, self.FR, True)
+
+    def test_lu_exemple_csl_classe_2(self):
+        """Chambre des salariés, brochure 05/2026 : 70 000 € en classe 2 = 6 434 €
+        (contribution de 7 % comprise, arrondis à l'euro inférieur)."""
+        tax, _fund = lu_tax(70000, self.LU, "2")
+        assert int(int(tax) * 1.07) == 6434
+
+    @pytest.mark.parametrize("income,rate,cut", [
+        (15000, .08, 1085.20), (30000, .18, 3489.00), (60000, .39, 12554.55),
+        (150000, .40, 13759.04), (200000, .41, 15565.30), (300000, .42, 17973.33)])
+    def test_lu_2027_formule_publiee(self, income, rate, cut):
+        assert lu_tax(income, self.LU27)[0] == pytest.approx(income * rate - cut, abs=0.01)
+
+    def test_lu_classe_1a_et_contribution(self):
+        assert lu_tax(26460, self.LU, "1a")[0] == pytest.approx(0)
+        assert lu_tax(27130, self.LU27, "1a")[0] == pytest.approx(0)
+        assert marginal_rate("lu", 60000, self.LU, False, klass="1a") == pytest.approx(0.39)
+        t1, f1 = lu_tax(150000, self.LU)
+        t2, f2 = lu_tax(160000, self.LU)
+        assert f1 == pytest.approx(t1 * 0.07) and f2 - f1 == pytest.approx((t2 - t1) * 0.09)
+
+    def test_lu_speculation_12_mois_des_2027(self):
+        def run(opened, cls):
+            return compute(t(country="lu", asset_class=cls, open_date=opened, year=2027,
+                             asof=date(2027, 11, 1), tmi_lu=0.39,
+                             acquisition_cost=10000.0, current_value=20000.0))
+        for cls in ("bourse", "crypto"):
+            assert run("2027-01-02", cls).income_tax == 3900     # 9 mois, nouveau délai
+            assert run("2026-12-30", cls).income_tax == 0        # acquis avant : 6 mois

@@ -5,7 +5,13 @@ import sqlite3
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from src.config import ALL_SETTING_DEFAULTS, FIRE_SETTING_RANGES, VERSION
+from src.config import (
+    ALL_SETTING_DEFAULTS,
+    FIRE_SETTING_RANGES,
+    TAX_SETTING_CHOICES,
+    TAX_SETTING_RANGES,
+    VERSION,
+)
 from src.db import db, db_main
 from src.models import SettingsIn
 from src.security import _need
@@ -45,6 +51,12 @@ async def put_settings(body: SettingsIn, request: Request):
         "tax_married": body.tax_married,
         "tax_av_150k": body.tax_av_150k,
         "tax_substantial": body.tax_substantial,
+        "tax_salary": body.tax_salary,
+        "tax_salary_withheld": body.tax_salary_withheld,
+        "tax_salary_country": body.tax_salary_country,
+        "tax_parts": body.tax_parts,
+        "tax_lu_class": body.tax_lu_class,
+        "tax_rent_real": body.tax_rent_real,
         "fire_return": body.fire_return,
         "fire_inflation": body.fire_inflation,
         "fire_swr": body.fire_swr,
@@ -53,13 +65,17 @@ async def put_settings(body: SettingsIn, request: Request):
     for key, v in vals.items():
         if v is None:
             continue
-        if key in FIRE_SETTING_RANGES:
-            lo, hi = FIRE_SETTING_RANGES[key]
-            if v < lo or v > hi:
+        if key in FIRE_SETTING_RANGES or key in TAX_SETTING_RANGES:
+            lo, hi = FIRE_SETTING_RANGES.get(key) or TAX_SETTING_RANGES[key]
+            if not lo <= v <= hi:
                 return JSONResponse({"detail": f"Valeur {key} invalide ({lo}-{hi})"}, status_code=400)
         elif key in ("tax_tmi_lu", "tax_tmi_fr"):
             if v < 0 or v > 100:
                 return JSONResponse({"detail": "Taux marginal invalide (0-100 %)"}, status_code=400)
+        elif key in TAX_SETTING_CHOICES:
+            ch = TAX_SETTING_CHOICES[key]
+            if v not in ch:
+                return JSONResponse({"detail": f"Valeur {key} invalide ({ch[0]}-{ch[-1]})"}, status_code=400)
         elif v not in (0, 1):
             return JSONResponse({"detail": "Valeur invalide (0 ou 1)"}, status_code=400)
     conn = db()

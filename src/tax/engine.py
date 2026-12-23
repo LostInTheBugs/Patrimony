@@ -529,6 +529,15 @@ def _married_code(inp) -> str:
     return A_MARRIED if inp.married else A_SINGLE
 
 
+def _lu_movable_months(inp, rules, default: int) -> int:
+    """Délai de spéculation d'un bien meuble : plus long pour les acquisitions
+    faites à partir de ``movable_new_cutoff`` (Luxembourg, dès 2027)."""
+    cutoff = rules.get("movable_new_cutoff")
+    if cutoff and inp.open_date and inp.open_date >= cutoff:
+        return rules["movable_new_months"]
+    return default
+
+
 def _lu_titres(inp, rules):
     y = inp.year
     hm = _holding_months(inp.open_date, inp.asof)
@@ -549,7 +558,7 @@ def _lu_titres(inp, rules):
     # date requise pour trancher spéculation / exonération
     if hm is None:
         return _not_estimated(inp, W_MISSING_DATE)
-    if hm < rules["titres_speculation_months"]:
+    if hm < _lu_movable_months(inp, rules, rules["titres_speculation_months"]):
         # spéculation (< 6 mois) : « revenus nets divers », barème au taux
         # marginal d'hypothèse + fonds pour l'emploi + CADEP
         lines.append(_line("TAXABLE_GAIN", "taxable", gross))
@@ -685,7 +694,7 @@ def _lu_crypto(inp, rules):
         return _result("crypto", rules, lines, gross, 0.0, 0.0, 0.0, 0.0, gross)
     if hm is None:
         return _not_estimated(inp, W_MISSING_DATE)
-    if hm < rules["crypto_speculation_months"]:
+    if hm < _lu_movable_months(inp, rules, rules["crypto_speculation_months"]):
         lines.append(_line("TAXABLE_GAIN", "taxable", gross))
         ir = _r2(gross * inp.tmi_lu)
         lines.append(_line(f"LU_CRYPTO_SPECULATION_IR_{y}", "ir", ir,
