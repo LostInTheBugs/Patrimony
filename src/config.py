@@ -152,7 +152,18 @@ FIRE_SETTING_RANGES = {
     "fire_swr": (0.1, 25.0),
     "fire_birthyear": (1900.0, 2100.0),
 }
-ALL_SETTING_DEFAULTS = {**TAX_SETTING_DEFAULTS, **FIRE_SETTING_DEFAULTS}
+# Perte probable des projets crowdfunding en retard (2026.12.047) : % du capital
+# supposé perdu selon l'ancienneté du retard (< 6 mois, 6-12, 12-24, > 24 mois).
+# Point de départ arbitraire, à ajuster par l'utilisateur (voir src/cf_loss.py).
+CF_LOSS_DEFAULTS = {
+    "cf_loss_1": 0.0,
+    "cf_loss_2": 10.0,
+    "cf_loss_3": 25.0,
+    "cf_loss_4": 50.0,
+}
+CF_LOSS_KEYS = tuple(CF_LOSS_DEFAULTS)
+CF_LOSS_RANGES = {k: (0.0, 100.0) for k in CF_LOSS_KEYS}
+ALL_SETTING_DEFAULTS = {**TAX_SETTING_DEFAULTS, **FIRE_SETTING_DEFAULTS, **CF_LOSS_DEFAULTS}
 
 
 # ---------------------------------------------------------------- multi-devises

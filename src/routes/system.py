@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from src.config import (
     ALL_SETTING_DEFAULTS,
+    CF_LOSS_RANGES,
     FIRE_SETTING_RANGES,
     TAX_SETTING_CHOICES,
     TAX_SETTING_RANGES,
@@ -17,6 +18,7 @@ from src.models import SettingsIn
 from src.security import _need
 
 router = APIRouter()
+SETTING_RANGES = {**FIRE_SETTING_RANGES, **TAX_SETTING_RANGES, **CF_LOSS_RANGES}
 
 
 def _get_settings(conn: sqlite3.Connection, username: str) -> dict:
@@ -61,12 +63,16 @@ async def put_settings(body: SettingsIn, request: Request):
         "fire_inflation": body.fire_inflation,
         "fire_swr": body.fire_swr,
         "fire_birthyear": body.fire_birthyear,
+        "cf_loss_1": body.cf_loss_1,
+        "cf_loss_2": body.cf_loss_2,
+        "cf_loss_3": body.cf_loss_3,
+        "cf_loss_4": body.cf_loss_4,
     }
     for key, v in vals.items():
         if v is None:
             continue
-        if key in FIRE_SETTING_RANGES or key in TAX_SETTING_RANGES:
-            lo, hi = FIRE_SETTING_RANGES.get(key) or TAX_SETTING_RANGES[key]
+        if key in SETTING_RANGES:
+            lo, hi = SETTING_RANGES[key]
             if not lo <= v <= hi:
                 return JSONResponse({"detail": f"Valeur {key} invalide ({lo}-{hi})"}, status_code=400)
         elif key in ("tax_tmi_lu", "tax_tmi_fr"):

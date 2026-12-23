@@ -82,6 +82,18 @@ def add_months(d: date, months: int) -> date:
     return date(y, m, day)
 
 
+def initial_due_date(p: dict) -> date | None:
+    """Échéance initiale du contrat (début + durée), None si inconnue."""
+    start = parse_date(p.get("start_date"))
+    months = p.get("duration_months")
+    if start is None or not months:
+        return None
+    try:
+        return add_months(start, int(months))
+    except (TypeError, ValueError):
+        return None
+
+
 def parse_date(s) -> date | None:
     if not s:
         return None
