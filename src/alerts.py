@@ -244,16 +244,9 @@ def _due_leases(conn, owners, today, horizon, out):
 
 def _cf_initial_delay(p: dict, today: date) -> int:
     """Jours écoulés depuis l'échéance initiale (début + durée), 0 si inconnue ou future."""
-    from src.crowdfund import add_months, parse_date
-    start = parse_date(p.get("start_date"))
-    months = p.get("duration_months")
-    if start is None or not months:
-        return 0
-    try:
-        initial = add_months(start, int(months))
-    except (TypeError, ValueError):
-        return 0
-    return max(0, (today - initial).days)
+    from src.crowdfund import initial_due_date
+    initial = initial_due_date(p)
+    return max(0, (today - initial).days) if initial else 0
 
 
 def _due_crowdfunding(conn, owners, today, horizon, out):

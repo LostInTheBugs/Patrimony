@@ -1623,6 +1623,8 @@ avEmpty:'Aucun contrat AV. Créez un compte Bourse (unités de compte) ou Éparg
 avColContract:'Contrat', avColType:'Fonds', avTypeEuro:'fonds €', avTypeUC:'unités de compte', avColVers:'Versements', avColRet:'Retraits (année)', avColDiv:'Dividendes',
 actNote:'Les enveloppes PEA/CTO alimentent automatiquement la classe Bourse & assurances-vie du tableau de bord (zéro double saisie) : la valeur affichée est celle de la dernière valorisation du compte, les lignes titres sont informatives (cours du cache, actualisables ci-dessus).',
 avNote:'Un compte = un contrat. La classe Épargne = fonds €, la classe Bourse = unités de compte. Enregistrez vos dépôts et retraits par contrat dans les opérations pour un coût exact.', cwStVal:'Valeur des wallets', cwStValS:'soldes on-chain (scan public)', cwStCost:'Coût total', cwStCostS:'coût d’acquisition estimé (historique)', cwStGain:'Gain', cwStGainS:'valeur − coût', cwStWal:'Wallets suivis', cwStWalS:'adresses non-custodial', cwEmpty:'Aucun wallet suivi — ajoutez une adresse publique (ex. votre Ledger).', cwErrLoad:'Module indisponible pour le moment.', cwColWallet:'Wallet', cwColAddr:'Adresse', cwColVal:'Valeur', cwColCost:'Coût', cwColGain:'Gain', cwColChains:'Chaînes / jetons', cwColLast:'Dernière synchro', cwDet:'Détails', cwDel:'Retirer', cwDelConfirm:'Retirer ce wallet et son compte-auto (historique inclus) ?', cwScanErr:'Explorateur injoignable : {l}', cwScanErrT:'Ces chaînes n\'ont pas répondu au dernier scan (explorateur bloqué ou hors service) : leurs jetons du scan précédent sont conservés.', cwReconT:'écart entre l’historique estimé et le solde réel (scan) — l’historique des transferts ERC-20 ne voit pas tout', cwDemo:'démo', cwTokChain:'Chaîne', cwTokSym:'Jeton', cwTokCat:'Catégorie', cwTokBal:'Solde', cwTokPx:'Prix (USD)', cwTokVal:'Valeur', cwTokEmp:'Aucune position — le premier scan alimentera ce détail.', cwCatLending:'Lending', cwCatLp:'LP (pool)', cwCatStaked:'Staké', cwCatVault:'Vault', cwCatSynthetic:'Stable/synth.', cwCatWallet:'Wallet', cwTokN:'jetons', cwTokN1:'jeton', cwChnN:'chaînes', cwChnN1:'chaîne', cwNote:'Les soldes proviennent des explorers publics (Blockscout) et des prix DefiLlama — aucune clé ni identifiant requis. Valeur en USD, conversion EUR au taux BCE du jour. Ces comptes alimentent automatiquement la classe Cryptomonnaies du tableau de bord (zéro double saisie) ; l’historique est une estimation (transferts visibles), le solde affiché fait foi.',
+  // perte probable crowdfunding (2026.12.047)
+  clTitle:'Perte probable', clHint:'estimation — votre patrimoine affiché ne change pas', clCard:'Perte probable (estimation)', clCardS:'{n} projets en retard — détail dans Retards', clLate:'Capital en retard', clLateS:'{n} projets', clShare:'{p} du capital en retard', clAfter:'Valeur après perte estimée', clAfterS:'aujourd’hui : {v}', clGainAfter:'Gain après perte estimée', clBand:'Ancienneté du retard', clBand1:'Moins de 6 mois, ou non datée', clBand2:'6 à 12 mois', clBand3:'12 à 24 mois', clBand4:'Plus de 24 mois', clN:'Projets', clBase:'Capital concerné', clRate:'Part supposée perdue', clLoss:'Perte estimée', clOwn:'Valeur saisie par vous', clOwnS:'valeur saisie', clApply:'Appliquer ces taux', clReset:'Revenir aux taux de départ', clBad:'Chaque taux doit être compris entre 0 et 100 %.', clDelay:'Retard', clMonths:'{n} mois', clNoDate:'non daté', clSinceC:'Depuis l’échéance initiale du contrat (début + durée) : {d}', clSinceD:'Depuis l’échéance affichée par la plateforme : {d}', clNote:'Ces taux sont des hypothèses, pas des faits : les valeurs de départ sont arbitraires, car aucune statistique publique n’a été trouvée sur la perte selon l’ancienneté du retard. Ajustez-les selon ce que vous savez des dossiers. Le retard part de l’échéance initiale du contrat, même si la plateforme l’a reportée. Pour un projet La Première Brique, vous pouvez saisir votre propre estimation dans « Valeur actuelle des parts » : elle remplace le taux. Les intérêts impayés et les pénalités ne sont pas comptés.',
   rHint:'Gravité = intérêts reçus vs attendus depuis le début (🔴 critique si rien ou presque n’a été perçu).', rNone:'Aucun projet en retard — tout est à l’heure 🎉', rColRecv:'Reçu', rColExp:'Attendu', rColRatio:'Ratio', rColSev:'Gravité',
   sevCritique:'🔴 Critique', sevImportant:'🟠 Important', sevSignificatif:'🟡 Significatif', sevNegligeable:'🟢 Négligeable', rMonths:'{n} mois sans intérêt', rInfine:'(in-fine : intérêts versés au terme)', rOverdueTitle:'Échéance réelle dépassée (retard automatique)', rLateTitle:'Retard de paiement (badge plateforme)',
   pHint:'Annualisé depuis le premier investissement de chaque plateforme ; « déposé » est la seule valeur non dérivable — saisie manuelle.', pDeposited:'Déposé (cumul)', pBalance:'Solde dispo', pInProj:'Dans les projets', pWealth:'Patrimoine', pGain:'Gain', pAnnual:'Annualisé', pSince:'Depuis', pTotal:'Total', pEditTitle:'Modifier la plateforme', pValAuto:'valeur calculée automatiquement', pNoData:'Importez un export (page Opérations) pour voir la performance.',
@@ -1850,6 +1852,8 @@ avEmpty:'No AV contract yet. Create a Savings (fonds €) or Stocks (unit-linked
 avColContract:'Contract', avColType:'Funds', avTypeEuro:'funds €', avTypeUC:'unit-linked', avColVers:'Contributions', avColRet:'Withdrawals (year)', avColDiv:'Dividends',
 actNote:'PEA/CTO wrappers automatically feed the Stocks & life insurance class of the dashboard (zero double entry): the displayed value is the account\'s latest valuation, positions are informational (cached quotes, refreshable above).',
 avNote:'One account = one contract. Savings class = funds €, Stocks class = unit-linked. Record deposits and withdrawals per contract in the operations for an exact cost.', cwStVal:'Wallet value', cwStValS:'on-chain balances (public scan)', cwStCost:'Total cost', cwStCostS:'estimated acquisition cost (history)', cwStGain:'Gain', cwStGainS:'value − cost', cwStWal:'Tracked wallets', cwStWalS:'non-custodial addresses', cwEmpty:'No wallet tracked — add a public address (e.g. your Ledger).', cwErrLoad:'Module unavailable for now.', cwColWallet:'Wallet', cwColAddr:'Address', cwColVal:'Value', cwColCost:'Cost', cwColGain:'Gain', cwColChains:'Chains / tokens', cwColLast:'Last sync', cwDet:'Details', cwDel:'Remove', cwDelConfirm:'Remove this wallet and its auto account (history included)?', cwScanErr:'Explorer unreachable: {l}', cwScanErrT:'These chains did not answer the last scan (explorer blocked or down): their tokens from the previous scan are kept.', cwReconT:'gap between the estimated history and the real on-chain balance (ERC-20 transfer history is incomplete)', cwDemo:'demo', cwTokChain:'Chain', cwTokSym:'Token', cwTokCat:'Category', cwTokBal:'Balance', cwTokPx:'Price (USD)', cwTokVal:'Value', cwTokEmp:'No position — the first scan will fill this detail.', cwCatLending:'Lending', cwCatLp:'LP (pool)', cwCatStaked:'Staked', cwCatVault:'Vault', cwCatSynthetic:'Stable/synth.', cwCatWallet:'Wallet', cwTokN:'tokens', cwTokN1:'token', cwChnN:'chains', cwChnN1:'chain', cwNote:'Balances come from public explorers (Blockscout) and DefiLlama prices — no key or identifier required. Values in USD, EUR conversion at the ECB rate of the day. These accounts automatically feed the Cryptocurrencies class of the dashboard (zero double entry); the history is an estimate (visible transfers), the displayed balance prevails.',
+  // perte probable crowdfunding (2026.12.047)
+  clTitle:'Probable loss', clHint:'estimate — your displayed net worth does not change', clCard:'Probable loss (estimate)', clCardS:'{n} late projects — details in Delays', clLate:'Late capital', clLateS:'{n} projects', clShare:'{p} of the late capital', clAfter:'Value after estimated loss', clAfterS:'displayed today: {v}', clGainAfter:'Gain after estimated loss', clBand:'Length of delay', clBand1:'Less than 6 months, or undated', clBand2:'6 to 12 months', clBand3:'12 to 24 months', clBand4:'More than 24 months', clN:'Projects', clBase:'Capital concerned', clRate:'Share assumed lost', clLoss:'Estimated loss', clOwn:'Value entered by you', clOwnS:'value entered', clApply:'Apply these rates', clReset:'Back to the starting rates', clBad:'Each rate must be between 0 and 100 %.', clDelay:'Delay', clMonths:'{n} months', clNoDate:'undated', clSinceC:'Since the initial contract due date (start + duration): {d}', clSinceD:'Since the due date shown by the platform: {d}', clNote:'These rates are assumptions, not facts: the starting values are arbitrary, as no public statistic was found on losses by length of delay. Adjust them to what you know about each case. The delay runs from the initial contract due date, even if the platform has postponed it. For a La Première Brique project you can enter your own estimate in “Current value of shares”: it replaces the rate. Unpaid interest and penalties are not counted.',
   rHint:'Severity = interest received vs expected since inception (🔴 critical when little or nothing has been received).', rNone:'No late projects — everything is on schedule 🎉', rColRecv:'Received', rColExp:'Expected', rColRatio:'Ratio', rColSev:'Severity',
   sevCritique:'🔴 Critical', sevImportant:'🟠 Important', sevSignificatif:'🟡 Significant', sevNegligeable:'🟢 Negligible', rMonths:'{n} months without interest', rInfine:'(in-fine: interest paid at term)', rOverdueTitle:'Real due date passed (automatic delay)', rLateTitle:'Late payment (platform badge)',
   pHint:'Annualised since each platform’s first investment; “deposited” is the only non-derivable value — manual entry.', pDeposited:'Deposited (cum.)', pBalance:'Available balance', pInProj:'In projects', pWealth:'Wealth', pGain:'Gain', pAnnual:'Annualised', pSince:'Since', pTotal:'Total', pEditTitle:'Edit platform', pValAuto:'value computed automatically', pNoData:'Import an export (Operations page) to see performance.',
@@ -2077,6 +2081,8 @@ avEmpty:'Noch kein AV-Vertrag. Erstellen Sie ein Sparkonto (fonds €) oder Wert
 avColContract:'Vertrag', avColType:'Fonds', avTypeEuro:'fonds €', avTypeUC:'UC', avColVers:'Einzahlungen', avColRet:'Abhebungen (Jahr)', avColDiv:'Dividenden',
 actNote:'PEA/CTO-Hüllen speisen automatisch die Klasse Börse & Lebensversicherung des Dashboards (keine Doppelerfassung): angezeigt wird die letzte Kontobewertung, die Positionen sind informativ (Kurse aus dem Cache, oben aktualisierbar).',
 avNote:'Ein Konto = ein Vertrag. Sparklasse = fonds €, Wertpapierklasse = UC. Erfassen Sie Ein- und Auszahlungen pro Vertrag in den Transaktionen für exakte Kosten.', cwStVal:'Wallet-Wert', cwStValS:'On-Chain-Salden (öffentlicher Scan)', cwStCost:'Gesamtkosten', cwStCostS:'geschätzte Anschaffungskosten (Verlauf)', cwStGain:'Gewinn', cwStGainS:'Wert − Kosten', cwStWal:'Verfolgte Wallets', cwStWalS:'nicht verwahrte Adressen', cwEmpty:'Kein Wallet verfolgt — fügen Sie eine öffentliche Adresse hinzu (z. B. Ihr Ledger).', cwErrLoad:'Modul momentan nicht verfügbar.', cwColWallet:'Wallet', cwColAddr:'Adresse', cwColVal:'Wert', cwColCost:'Kosten', cwColGain:'Gewinn', cwColChains:'Ketten / Token', cwColLast:'Letzte Synchronisierung', cwDet:'Details', cwDel:'Entfernen', cwDelConfirm:'Dieses Wallet und sein automatisches Konto entfernen (inkl. Verlauf)?', cwScanErr:'Explorer nicht erreichbar: {l}', cwScanErrT:'Diese Chains haben beim letzten Scan nicht geantwortet (Explorer blockiert oder ausgefallen): ihre Token aus dem vorherigen Scan bleiben erhalten.', cwReconT:'Abweichung zwischen geschätztem Verlauf und echtem On-Chain-Saldo (ERC-20-Transferverlauf ist unvollständig)', cwDemo:'Demo', cwTokChain:'Kette', cwTokSym:'Token', cwTokCat:'Kategorie', cwTokBal:'Saldo', cwTokPx:'Preis (USD)', cwTokVal:'Wert', cwTokEmp:'Keine Position — der erste Scan füllt dieses Detail.', cwCatLending:'Lending', cwCatLp:'LP (Pool)', cwCatStaked:'Gestaket', cwCatVault:'Vault', cwCatSynthetic:'Stable/synth.', cwCatWallet:'Wallet', cwTokN:'Token', cwTokN1:'Token', cwChnN:'Ketten', cwChnN1:'Kette', cwNote:'Salden stammen aus öffentlichen Explorern (Blockscout) und DefiLlama-Preisen — kein Schlüssel oder Identifikator nötig. Werte in USD, EUR-Umrechnung zum EZB-Kurs des Tages. Diese Konten speisen automatisch die Kryptowährungs-Klasse des Dashboards (keine Doppelerfassung); der Verlauf ist eine Schätzung (sichtbare Transfers), der angezeigte Saldo gilt.',
+  // perte probable crowdfunding (2026.12.047)
+  clTitle:'Wahrscheinlicher Verlust', clHint:'Schätzung — Ihr angezeigtes Vermögen ändert sich nicht', clCard:'Wahrscheinlicher Verlust (Schätzung)', clCardS:'{n} verspätete Projekte — Details unter Verzögerungen', clLate:'Verspätetes Kapital', clLateS:'{n} Projekte', clShare:'{p} des verspäteten Kapitals', clAfter:'Wert nach geschätztem Verlust', clAfterS:'heute angezeigt: {v}', clGainAfter:'Gewinn nach geschätztem Verlust', clBand:'Dauer der Verspätung', clBand1:'Unter 6 Monate oder ohne Datum', clBand2:'6 bis 12 Monate', clBand3:'12 bis 24 Monate', clBand4:'Über 24 Monate', clN:'Projekte', clBase:'Betroffenes Kapital', clRate:'Angenommener Verlustanteil', clLoss:'Geschätzter Verlust', clOwn:'Von Ihnen eingegebener Wert', clOwnS:'eingegebener Wert', clApply:'Diese Sätze anwenden', clReset:'Zurück zu den Ausgangssätzen', clBad:'Jeder Satz muss zwischen 0 und 100 % liegen.', clDelay:'Verspätung', clMonths:'{n} Monate', clNoDate:'ohne Datum', clSinceC:'Seit der ursprünglichen Vertragsfälligkeit (Beginn + Laufzeit): {d}', clSinceD:'Seit der von der Plattform angezeigten Fälligkeit: {d}', clNote:'Diese Sätze sind Annahmen, keine Fakten: Die Ausgangswerte sind willkürlich, da keine öffentliche Statistik zum Verlust nach Dauer der Verspätung gefunden wurde. Passen Sie sie an Ihr Wissen über die Fälle an. Die Verspätung zählt ab der ursprünglichen Vertragsfälligkeit, auch wenn die Plattform sie verschoben hat. Für ein Projekt von La Première Brique können Sie unter „Aktueller Wert der Anteile“ eine eigene Schätzung eingeben: Sie ersetzt den Satz. Unbezahlte Zinsen und Strafzinsen sind nicht berücksichtigt.',
   rHint:'Schweregrad = erhaltene vs. erwartete Zinsen seit Beginn (🔴 kritisch, wenn kaum etwas eingegangen ist).', rNone:'Keine verspäteten Projekte — alles im Zeitplan 🎉', rColRecv:'Erhalten', rColExp:'Erwartet', rColRatio:'Ratio', rColSev:'Schweregrad',
   sevCritique:'🔴 Kritisch', sevImportant:'🟠 Wichtig', sevSignificatif:'🟡 Signifikant', sevNegligeable:'🟢 Unerheblich', rMonths:'{n} Monate ohne Zinsen', rInfine:'(in-fine: Zinsen am Laufzeitende)', rOverdueTitle:'Reales Fälligkeitsdatum überschritten (automatisch)', rLateTitle:'Zahlungsverzug (Plattform-Badge)',
   pHint:'Annualisiert seit der ersten Investition jeder Plattform; „eingezahlt“ ist der einzige nicht ableitbare Wert — manuelle Eingabe.', pDeposited:'Eingezahlt (kum.)', pBalance:'Verfügbares Guthaben', pInProj:'In Projekten', pWealth:'Vermögen', pGain:'Gewinn', pAnnual:'Annualisiert', pSince:'Seit', pTotal:'Gesamt', pEditTitle:'Plattform bearbeiten', pValAuto:'automatisch berechneter Wert', pNoData:'Importieren Sie einen Export (Transaktionen-Seite), um die Performance zu sehen.',
@@ -2303,6 +2309,8 @@ avEmpty:'Nach keen AV-Kontrakt. Erstellt e Spuerkonto (fonds €) oder Bourse-Ko
 avColContract:'Kontrakt', avColType:'Fongen', avTypeEuro:'fonds €', avTypeUC:'UC', avColVers:'Afloss', avColRet:'Ofhuelungen (Joer)', avColDiv:'Dividenden',
 actNote:'PEA/CTO-Enveloppen speisen automatesch d’Klass Bourse & Liewensversécherung vum Dashboard (keng Duebel-Erfaassung): gewise gëtt déi lescht Kontobewäertung, d’Positiounen si informativ (Courssen aus dem Cache, uewen aktualiséierbar).',
 avNote:'Ee Konto = ee Kontrakt. Spuerklass = fonds €, Bourse-Klass = UC. Erfaasst Aflëss an Ofhuelungen pro Kontrakt an den Transaktiounen fir exakt Käschten.', cwStVal:'Wäert vun de Wallets', cwStValS:'on-chain Salden (ëffentleche Scan)', cwStCost:'Total Käschten', cwStCostS:'geschate Käschte vum Kaf (Historie)', cwStGain:'Gewënn', cwStGainS:'Wäert − Käschten', cwStWal:'Verfollegt Wallets', cwStWalS:'Net-Verwahr-Adressen', cwEmpty:'Kee Wallet verfollegt — füügt eng ëffentlech Adress derbäi (z. B. Äre Ledger).', cwErrLoad:'Modul elo net disponibel.', cwColWallet:'Wallet', cwColAddr:'Adress', cwColVal:'Wäert', cwColCost:'Käschten', cwColGain:'Gewënn', cwColChains:'Ketten / Token', cwColLast:'Lescht Synchronisatioun', cwDet:'Detailer', cwDel:'Ewechhuelen', cwDelConfirm:'Dëst Wallet a säin Auto-Konto ewechhuelen (mat der Historie)?', cwScanErr:'Explorer net erreechbar: {l}', cwScanErrT:'Dës Chains hunn um leschte Scan net geäntwert (Explorer blockéiert oder ausgefall): hir Tokens vum virege Scan bleiwen erhalen.', cwReconT:'Ënnerscheed tëscht der geschater Historie an dem echte on-chain Saldo (ERC-20 Transfer-Historie ass onvollstänneg)', cwDemo:'Demo', cwTokChain:'Kette', cwTokSym:'Token', cwTokCat:'Kategorie', cwTokBal:'Saldo', cwTokPx:'Präis (USD)', cwTokVal:'Wäert', cwTokEmp:'Keng Positioun — den éischte Scan fëllt dësen Detail.', cwCatLending:'Lending', cwCatLp:'LP (Pool)', cwCatStaked:'Gestaket', cwCatVault:'Vault', cwCatSynthetic:'Stable/synth.', cwCatWallet:'Wallet', cwTokN:'Token', cwTokN1:'Token', cwChnN:'Ketten', cwChnN1:'Kette', cwNote:'Salden kommen aus ëffentlechen Exploreren (Blockscout) a DefiLlama-Präisser — kee Schlëssel oder Identifikatioun néideg. Wäerter an USD, EUR-Ëmrechnung zum EZB-Kurs vum Dag. Dës Konten speisen automatesch d’Kryptowährungen-Klass vum Dashboard (keng Duebel-Erfaassung); d’Historie ass eng Schätzung (siichtbar Transfers), de gewise Saldo zielt.',
+  // perte probable crowdfunding (2026.12.047)
+  clTitle:'Wahrscheinleche Verloscht', clHint:'Schätzung — Äert ugewisent Verméigen ännert net', clCard:'Wahrscheinleche Verloscht (Schätzung)', clCardS:'{n} verspéite Projeten — Detailer ënner Verspéidungen', clLate:'Verspéite Kapital', clLateS:'{n} Projeten', clShare:'{p} vum verspéite Kapital', clAfter:'Wäert no geschätzter Verloscht', clAfterS:'haut ugewisen: {v}', clGainAfter:'Gewënn no geschätzter Verloscht', clBand:'Dauer vun der Verspéidung', clBand1:'Manner wéi 6 Méint oder ouni Datum', clBand2:'6 bis 12 Méint', clBand3:'12 bis 24 Méint', clBand4:'Méi wéi 24 Méint', clN:'Projeten', clBase:'Betraffent Kapital', clRate:'Ugeholl verluerenen Undeel', clLoss:'Geschate Verloscht', clOwn:'Vun Iech aginnene Wäert', clOwnS:'aginnene Wäert', clApply:'Dës Sätz uwenden', clReset:'Zréck op d’Ausgangssätz', clBad:'All Saz muss tëscht 0 an 100 % leien.', clDelay:'Verspéidung', clMonths:'{n} Méint', clNoDate:'ouni Datum', clSinceC:'Zënter der ursprénglecher Echéance vum Kontrakt (Ufank + Dauer): {d}', clSinceD:'Zënter der Echéance, déi d’Plattform weist: {d}', clNote:'Dës Sätz sinn Unhuelen, keng Fakten: d’Ausgangswäerter sinn arbiträr, well keng ëffentlech Statistik iwwer d’Verloscht no Dauer vun der Verspéidung fonnt gouf. Passt se un dat un, wat Dir iwwer d’Dossiere wësst. D’Verspéidung zielt vun der ursprénglecher Echéance un, och wann d’Plattform se verréckelt huet. Fir e Projet vu La Première Brique kënnt Dir Är eege Schätzung ënner „Aktuelle Wäert vun den Deeler“ aginn: si ersetzt de Saz. Onbezuelt Zënsen a Strofzënse sinn net gezielt.',
   rHint:'Gravitéit = Zënser kritt vs. erwaart zënter dem Ufank (🔴 kritesch, wa kaum eppes koum).', rNone:'Keng verspéite Projeten — alles am Zäitplang 🎉', rColRecv:'Kritt', rColExp:'Erwaart', rColRatio:'Ratio', rColSev:'Gravitéit',
   sevCritique:'🔴 Kriteschen', sevImportant:'🟠 Wichteg', sevSignificatif:'🟡 Signifikant', sevNegligeable:'🟢 Net wichteg', rMonths:'{n} Méint ouni Zënser', rInfine:'(in-fine: Zënser um Enn vum Kontrakt)', rOverdueTitle:'Reellt Fällegkeetsdatum iwwerschratt (automatesch)', rLateTitle:'Bezuelsverzögerung (Plattform-Badge)',
   pHint:'Annualiséiert zënter der éischter Investitioun vun all Plattform; „abezuelt“ ass deen eenzege Wäert, deen net ofgeleet ka ginn — manuell Erfaassung.', pDeposited:'Abezuelt (kum.)', pBalance:'Disponibel Saldo', pInProj:'An de Projeten', pWealth:'Verméigen', pGain:'Gewënn', pAnnual:'Annualiséiert', pSince:'Zënter', pTotal:'Total', pEditTitle:'Plattform änneren', pValAuto:'Wäert automatesch berechent', pNoData:'Importéiert en Export (Säit Transaktiounen) fir d’Performance ze gesinn.',
@@ -6939,9 +6947,10 @@ function cfLoad() { cfView(CF_VIEW || 'apercu'); }
 
 /* ---------------- aperçu : cartes + donuts + note patrimoine ---------------- */
 async function cfLoadApercu() {
-  const [s, ov] = await Promise.all([
+  const [s, ov, ls] = await Promise.all([
     api('/api/cf/summary' + scopeSuffix()).catch(() => null),
     api('/api/cf/overview' + scopeSuffix()).catch(() => null),
+    api('/api/cf/losses' + scopeSuffix()).catch(() => null),
   ]);
   const z = s || {};
   const cards = [
@@ -6952,6 +6961,7 @@ async function cfLoadApercu() {
     ['💥', t('cStLoss'), mon((z.loss||0) + (z.unrealized_loss||0)), t('cStLossS')],
     ['✨', t('cStNet'), mon(z.net), t('cStNetS')],
   ];
+  if (ls && ls.total.count) cards.push(['⚖️', t('clCard'), '≈ ' + mon(ls.total.loss), tF('clCardS', {n: ls.total.count})]);
   $('crowdCards').innerHTML = cards.map(c =>
     '<div class="card"><div class="k">'+c[0]+' '+esc(c[1])+'</div><div class="v">'+c[2]+'</div><div class="s">'+esc(c[3])+'</div></div>'
   ).join('');
@@ -7216,12 +7226,16 @@ const CF_SEV_COLOR = {critique:'#f85149', important:'#f0883e', significatif:'#e6
 const CF_SEV_ORDER = {critique:0, important:1, significatif:2, negligeable:3};
 function cfSevLabel(k) { return k ? t(CF_SEV_KEY[k] || k) : '—'; }
 async function cfLoadRetards() {
-  const d = await api('/api/cf/projects' + scopeSuffix()).catch(() => ({projects: []}));
+  const [d, ls] = await Promise.all([
+    api('/api/cf/projects' + scopeSuffix()).catch(() => ({projects: []})),
+    api('/api/cf/losses' + scopeSuffix()).catch(() => null),
+  ]);
   const projs = (d.projects || []).filter(p => p.status === 'retard' || p.is_late);
+  CF_LOSS = ls;
   if (!projs.length) { $('crowdRetardsWrap').innerHTML = '<div class="crowd-empty">'+esc(t('rNone'))+'</div>'; return; }
   const badged = projs.filter(p => p.status === 'retard').sort((a, b) => (CF_SEV_ORDER[a.late_severity] ?? 9) - (CF_SEV_ORDER[b.late_severity] ?? 9));
   const overdue = projs.filter(p => p.status !== 'retard' && p.is_late).sort((a, b) => b.days_delayed - a.days_delayed);
-  const html = [];
+  const html = [cfLossPanel()];
   if (badged.length) {
     html.push('<div class="panel" style="margin-bottom:14px"><h3>⚠️ '+esc(t('rLateTitle'))+' <span class="hint">'+badged.length+'</span></h3>' + cfRetardTable(badged) + '</div>');
   }
@@ -7229,6 +7243,61 @@ async function cfLoadRetards() {
     html.push('<div class="panel"><h3>⏰ '+esc(t('rOverdueTitle'))+' <span class="hint">'+overdue.length+'</span></h3>' + cfRetardTable(overdue, true) + '</div>');
   }
   $('crowdRetardsWrap').innerHTML = html.join('');
+}
+/* perte probable (2026.12.047) : estimation à côté de la valeur, jamais dans le patrimoine */
+let CF_LOSS = null;
+const CF_LOSS_DEF = [0, 10, 25, 50];
+const cfLossPct = v => Number(v).toLocaleString(locale(), {maximumFractionDigits: 2}) + ' %';
+const cfLossMon = v => v ? '−' + mon(v) : mon(0);
+function cfLossPanel() {
+  const d = CF_LOSS;
+  if (!d || !d.total.count) return '';
+  const T = d.total;
+  const cards = [
+    [t('clLate'), mon(T.base), tF('clLateS', {n: T.count})],
+    [t('clCard'), '≈ ' + mon(T.loss), T.base ? tF('clShare', {p: cfLossPct(Math.round(T.loss / T.base * 100))}) : ''],
+    [t('clAfter'), '≈ ' + mon(T.value_after), tF('clAfterS', {v: mon(T.value)})],
+  ];
+  if (T.gain != null) cards.push([t('clGainAfter'), '≈ ' + mon(T.gain_after), tF('clAfterS', {v: mon(T.gain)})]);
+  const rows = d.bands.map((b, i) => '<tr>'+
+    '<td>'+esc(t('clBand' + (i + 1)))+'</td>'+
+    '<td class="num">'+b.count+'</td>'+
+    '<td class="num">'+mon(b.base)+'</td>'+
+    '<td class="num" style="white-space:nowrap">'+(MEMBER ? cfLossPct(b.rate_pct)
+      : '<input id="clRate'+(i + 1)+'" type="number" min="0" max="100" step="1" value="'+b.rate_pct+'" aria-label="'+esc(t('clRate')+' — '+t('clBand' + (i + 1)))+'" style="width:74px;text-align:right"> %')+'</td>'+
+    '<td class="num">'+cfLossMon(b.loss)+'</td></tr>').join('');
+  const own = d.projects.filter(p => p.method === 'valuation');
+  const ownRow = own.length ? '<tr><td>'+esc(t('clOwn'))+'</td><td class="num">'+own.length+'</td>'+
+    '<td class="num">'+mon(own.reduce((a, p) => a + p.base, 0))+'</td><td class="num">—</td>'+
+    '<td class="num">'+cfLossMon(own.reduce((a, p) => a + p.loss, 0))+'</td></tr>' : '';
+  return '<div class="panel" style="margin-bottom:14px"><h3>⚖️ '+esc(t('clTitle'))+' <span class="hint">'+esc(t('clHint'))+'</span></h3>'+
+    '<div class="cards">'+cards.map(c => '<div class="card"><div class="k">'+esc(c[0])+'</div><div class="v">'+c[1]+'</div><div class="s">'+esc(c[2])+'</div></div>').join('')+'</div>'+
+    '<div class="tablewrap"><table><thead><tr><th>'+esc(t('clBand'))+'</th><th class="num">'+esc(t('clN'))+'</th><th class="num">'+esc(t('clBase'))+'</th>'+
+      '<th class="num">'+esc(t('clRate'))+'</th><th class="num">'+esc(t('clLoss'))+'</th></tr></thead><tbody>'+rows+ownRow+'</tbody></table></div>'+
+    (MEMBER ? '' : '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">'+
+      '<button class="btn small primary" onclick="cfLossSave()">'+esc(t('clApply'))+'</button>'+
+      '<button class="btn small ghost" onclick="cfLossSave(true)">'+esc(t('clReset'))+'</button></div>')+
+    '<p class="note" style="margin-top:10px">'+esc(t('clNote'))+'</p></div>';
+}
+async function cfLossSave(reset) {
+  const body = {};
+  for (let i = 0; i < 4; i++) {
+    const v = reset ? CF_LOSS_DEF[i] : parseFloat($('clRate' + (i + 1)).value);
+    if (isNaN(v) || v < 0 || v > 100) { alert(t('clBad')); return; }
+    body['cf_loss_' + (i + 1)] = v;
+  }
+  try { await api('/api/settings', {method: 'PUT', body: JSON.stringify(body)}); }
+  catch (e) { alert(e.message); return; }
+  cfLoadRetards();
+}
+function cfLossCells(id) {
+  const x = CF_LOSS && CF_LOSS.projects.find(p => p.id === id);
+  if (!x) return '<td class="num">—</td><td class="num">—</td><td class="num">—</td>';
+  const late = x.days == null ? '<span class="muted">'+esc(t('clNoDate'))+'</span>'
+    : '<span title="'+esc(tF(x.since_basis === 'contract' ? 'clSinceC' : 'clSinceD', {d: fmtDate(x.since)}))+'">'+esc(tF('clMonths', {n: Math.floor(x.days / 30.44)}))+'</span>';
+  return '<td class="num" style="white-space:nowrap">'+late+'</td><td class="num">'+mon(x.base)+'</td>'+
+    '<td class="num" style="white-space:nowrap">'+cfLossMon(x.loss)+'<div class="muted" style="font-size:11px">'+
+      esc(x.method === 'valuation' ? t('clOwnS') : cfLossPct(x.rate_pct))+'</div></td>';
 }
 function cfRetardTable(list, autoMode) {
   const rows = list.map(p => {
@@ -7246,12 +7315,14 @@ function cfRetardTable(list, autoMode) {
       '<td class="num">'+(p.expected_interest != null ? mon(p.expected_interest) : '—')+'</td>'+
       '<td class="num">'+ratioTxt+'</td>'+
       '<td>'+sevCell+months+infine+'</td>'+
+      cfLossCells(p.id)+
       '<td style="white-space:nowrap"><button class="btn small" onclick="cfProjectModal('+p.id+')">✏️</button></td>'+
     '</tr>';
   }).join('');
   return '<div class="tablewrap"><table><thead><tr>'+
     '<th>'+esc(t('prjColProj'))+'</th><th class="num">'+esc(t('rColRecv'))+'</th><th class="num">'+esc(t('rColExp'))+'</th>'+
-    '<th class="num">'+esc(t('rColRatio'))+'</th><th>'+esc(t('rColSev'))+'</th><th></th>'+
+    '<th class="num">'+esc(t('rColRatio'))+'</th><th>'+esc(t('rColSev'))+'</th>'+
+    '<th class="num">'+esc(t('clDelay'))+'</th><th class="num">'+esc(t('clBase'))+'</th><th class="num">'+esc(t('clLoss'))+'</th><th></th>'+
   '</tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
 

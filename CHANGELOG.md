@@ -2,6 +2,20 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.047] — 2026-12-23
+
+### Added
+
+- **Crowdfunding — probable loss on late projects** (Crowdfunding → Delays, and
+  a card on the overview): an estimate shown next to the current value, by
+  project and in total, with the value and gain that would remain. It rests on
+  four loss rates, one per length of delay, visible and adjustable on the page;
+  the starting values (0, 10, 25 and 50 %) are arbitrary and labelled as such.
+  The delay runs from the initial contract due date, even when the platform has
+  postponed it. For a La Première Brique project, a value entered on the
+  project replaces the rate. Net worth, accounts and history are unchanged.
+  Exposed via `GET /api/cf/losses`.
+
 ## [2026.12.046] — 2026-12-23
 
 ### Added

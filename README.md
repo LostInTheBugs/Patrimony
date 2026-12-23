@@ -179,7 +179,8 @@ class, multi-year history) is hosted for review:
 - **Crowdfunding tracking**: real-estate crowdfunding projects (Bricks.co,
   La Première Brique) — imported operations, computed indicators (accrued
   interest, payment delays, royalty contracts), platform balances, history
-  curve
+  curve; estimate of the probable loss on late projects, with adjustable
+  rates per length of delay (never deducted from net worth)
 - **Simulators**: capital projection, FIRE study (with an optional
   Monte-Carlo bootstrap run on real index history) and annuity simulation
 - **Tax estimates** (« if I liquidated today »): per-asset estimates under
@@ -508,7 +509,7 @@ FastAPI docs pages are disabled by design for this private app):
 | `GET/POST /api/loc/contracts` · `POST /api/loc/payments` · `GET /api/loc/overview` | Rental contracts, encashments, yields |
 | `GET/POST /api/tco/items` · `POST /api/tco/impute` · `GET /api/tco/overview` · `GET /api/tco/curve` | Total cost of ownership (properties & vehicles) |
 | `GET /api/cw/overview` · `GET /api/cw/tokens` · `POST /api/cw/refresh` · `GET /api/cw/history` · `GET /api/cw/curve` | Crypto wallets & tokens |
-| `GET /api/cf/overview` · `/api/cf/projects` · `/api/cf/operations` · `/api/cf/platforms` · `/api/cf/curve` · `POST /api/cf/import-xlsx` | Crowdfunding module |
+| `GET /api/cf/overview` · `/api/cf/projects` · `/api/cf/operations` · `/api/cf/platforms` · `/api/cf/curve` · `/api/cf/losses` · `POST /api/cf/import-xlsx` | Crowdfunding module |
 | `POST /api/sim/project` · `POST /api/sim/rente` · `POST /api/fire/simulate` · `POST /api/fire/montecarlo` | Simulators: projection, annuity, FIRE, Monte-Carlo |
 | `GET /api/tax-estimate?account_id=…&year=…` | « If I liquidated today » tax estimate (FR/LU grids) |
 | `POST /api/fx/refresh` · `POST /api/fx/history` | ECB rate refresh & historical backfill |

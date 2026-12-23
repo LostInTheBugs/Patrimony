@@ -2,8 +2,9 @@ import json
 from datetime import date
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from src import crowdfund
+from src import cf_loss, crowdfund
 from src.db import db, db_main
+from src.routes.system import _get_settings
 from src.models import CfImportIn, CfPlatformIn, CfProjectIn
 from src.security import _audit, _need, _need_main, _visible_owners
 
@@ -414,6 +415,21 @@ async def cf_overview(request: Request, family: int = 0, member: str = ""):
     try:
         owners = _visible_owners(conn, u, bool(family), member or None)
         return crowdfund.overview_rows(conn, owners)
+    finally:
+        conn.close()
+
+
+@router.get("/api/cf/losses")
+async def cf_losses(request: Request, family: int = 0, member: str = ""):
+    """Perte probable sur les projets en retard (2026.12.047) — estimation en
+    lecture seule selon les taux du compte (settings cf_loss_1..4), ceux du
+    membre en vue membre. Ne modifie jamais le patrimoine."""
+    u = _need(request)
+    conn = db()
+    try:
+        owners = _visible_owners(conn, u, bool(family), member or None)
+        st = _get_settings(conn, owners[0] if member else u["username"])
+        return cf_loss.estimate(conn, owners, st)
     finally:
         conn.close()
 

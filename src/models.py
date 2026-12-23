@@ -80,6 +80,10 @@ class SettingsIn(BaseModel):
     fire_inflation: float | None = None
     fire_swr: float | None = None
     fire_birthyear: float | None = None
+    cf_loss_1: float | None = None
+    cf_loss_2: float | None = None
+    cf_loss_3: float | None = None
+    cf_loss_4: float | None = None
 
 
 class AccountIn(BaseModel):
