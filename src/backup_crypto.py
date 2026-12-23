@@ -42,25 +42,33 @@ def derive_key(passphrase: str, salt: bytes, iterations: int = KDF_ITERS) -> byt
     ).derive(passphrase)
 
 
-def encrypt_bytes(plain: bytes, passphrase: str) -> str:
-    """Chiffre des octets → enveloppe base64 (une seule chaîne, fichier .pat.b64)."""
-    salt, nonce = os.urandom(16), os.urandom(12)
-    key = derive_key(passphrase, salt)
+def encrypt_with_key(plain: bytes, key: bytes, salt: bytes, iterations: int = KDF_ITERS) -> str:
+    """Chiffre avec une clé DÉJÀ dérivée (sauvegarde automatique : l'application
+    garde la clé et son sel, jamais la phrase). L'enveloppe porte le sel et les
+    itérations : elle se déchiffre avec la phrase, comme les autres."""
+    nonce = os.urandom(12)
     ct = AESGCM(key).encrypt(nonce, plain, None)
     env = {
         "app": APP_TAG,
         "what": WHAT,
         "version": ENVELOPE_VERSION,
-        "kdf": {"algo": "pbkdf2-hmac-sha256", "iterations": KDF_ITERS, "salt": _b64e(salt)},
+        "kdf": {"algo": "pbkdf2-hmac-sha256", "iterations": iterations, "salt": _b64e(salt)},
         "aead": {"algo": "aes-256-gcm", "nonce": _b64e(nonce)},
         "ct": _b64e(ct),
     }
     return _b64e(json.dumps(env, separators=(",", ":")).encode("utf-8"))
 
 
-def decrypt_bytes(envelope_b64: str, passphrase: str) -> bytes:
-    """Déchiffre une enveloppe. Lève ValueError si le format est inconnu,
-    le mot de passe invalide ou le contenu altéré."""
+def encrypt_bytes(plain: bytes, passphrase: str) -> str:
+    """Chiffre des octets → enveloppe base64 (une seule chaîne, fichier .pat.b64)."""
+    salt = os.urandom(16)
+    return encrypt_with_key(plain, derive_key(passphrase, salt), salt)
+
+
+def decrypt_bytes(envelope_b64: str, passphrase: str | None, key: bytes | None = None) -> bytes:
+    """Déchiffre une enveloppe avec la phrase (ou `key`, clé déjà dérivée).
+    Lève ValueError si le format est inconnu, le mot de passe invalide ou le
+    contenu altéré."""
     try:
         env = json.loads(_b64d(envelope_b64.strip()))
     except Exception as e:
@@ -71,7 +79,8 @@ def decrypt_bytes(envelope_b64: str, passphrase: str) -> bytes:
     if kdf.get("algo") != "pbkdf2-hmac-sha256" or aead.get("algo") != "aes-256-gcm":
         raise ValueError("Algorithme de sauvegarde non supporté")
     try:
-        key = derive_key(passphrase, _b64d(kdf["salt"]), iterations=int(kdf["iterations"]))
+        if key is None:
+            key = derive_key(passphrase, _b64d(kdf["salt"]), iterations=int(kdf["iterations"]))
         return AESGCM(key).decrypt(_b64d(aead["nonce"]), _b64d(env["ct"]), None)
     except Exception as e:
         raise ValueError("Mot de passe invalide ou fichier altéré") from e

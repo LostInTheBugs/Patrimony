@@ -428,6 +428,7 @@ _TITLES = {
         "due_cf": "Remboursement de crowdfunding prévu", "cf_late": "Projet de crowdfunding en retard",
         "goal_due": "Date d'objectif proche", "goal_missed": "Objectif non atteint à la date prévue",
         "goal_behind": "Objectif en retard sur sa trajectoire",
+        "backup_late": "Sauvegarde sur l'autre machine en échec",
     },
     "en": {
         "fx_missing": "Missing exchange rate", "fx_stale": "Outdated exchange rate",
@@ -446,6 +447,7 @@ _TITLES = {
         "due_cf": "Crowdfunding repayment due", "cf_late": "Crowdfunding project late",
         "goal_due": "Goal date approaching", "goal_missed": "Goal not reached by its date",
         "goal_behind": "Goal behind schedule",
+        "backup_late": "Backup to the other machine failing",
     },
 }
 _TXT = {
@@ -560,6 +562,22 @@ def _connect(db_path: str) -> sqlite3.Connection:
     return conn
 
 
+def _backup_alert(owner: str, ignored: set) -> list[dict]:
+    """Sauvegarde sur une autre machine en retard (administrateur seulement)."""
+    from src import offsite
+    st = offsite.late()
+    if st is None:
+        return []
+    day = _dt.datetime.fromtimestamp(st["ref"], _dt.timezone.utc).date().isoformat()
+    key = f"backup_late:{day}"      # une nouvelle panne redevient une nouvelle alerte
+    if key in ignored:
+        return []
+    return [{"key": key, "code": "backup_late", "category": "backup", "severity": "high",
+             "kind": "anomaly", "page": "params", "account_id": None, "account": None,
+             "owner": owner, "date": day, "amount": None, "ignored": False,
+             "params": {"days": st["days"], "error": st["error"]}}]
+
+
 def scan_owner(conn, user: sqlite3.Row, prefs: dict, today: date | None = None,
                when: str | None = None) -> tuple[list[dict], list[str], list[str]]:
     """(alertes, contrôles en échec, périmètre) d'un utilisateur (son périmètre, + famille si réglé), état
@@ -575,7 +593,10 @@ def scan_owner(conn, user: sqlite3.Row, prefs: dict, today: date | None = None,
     ignored = {r["akey"] for r in conn.execute(
         "SELECT akey FROM anomaly_ignores WHERE owner=?", (owner,))}
     res = collect(conn, owners, settings, cfg, prefs, today=today, ignored=ignored)
-    items = sync_state(conn, owner, res["items"], marks(conn, owner)["read_at"], when)
+    found = res["items"]
+    if user["role"] == "admin" and prefs.get("anomalies") != "off":
+        found = _backup_alert(owner, ignored) + found
+    items = sync_state(conn, owner, found, marks(conn, owner)["read_at"], when)
     return items, res["errors"], owners
 
 
