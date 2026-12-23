@@ -986,6 +986,10 @@ def _fetch_defillama_series(sym_lower: str, cg_id: str, from_ts: int,
     return ok, points
 
 
+# Prochain essai de complément vers le passé, par (symbole, début) — en mémoire.
+_NEXT_BACKFILL: dict[tuple, float] = {}
+
+
 def fetch_prices_and_enrich(conn, owner: str, wallet_id: int) -> dict:
     """Séries DefiLlama manquantes (cache) + enrichissement usd_price des
     transferts non évalués. Retourne le compte-rendu {mapped, unmapped,
@@ -1020,7 +1024,31 @@ def fetch_prices_and_enrich(conn, owner: str, wallet_id: int) -> dict:
     # cache d'abord ; une série en cache qui s'arrête avant hier est prolongée
     # depuis son dernier jour connu (2026.12.041 — avant, elle restait figée à
     # la date du premier chargement)
+    # et une série qui commence après le 1er transfert est complétée vers le
+    # passé (2026.12.042), au plus un essai par jour si rien n'existe avant.
     since: dict[str, int] = {}
+    for s, cg in mapped.items():
+        cached = _load_price_cache(conn, s)
+        if not cached or min(cached) // 1000 <= from_ts + 2 * 86400 \
+                or time.monotonic() < _NEXT_BACKFILL.get((s, from_ts), 0.0):
+            continue
+        _NEXT_BACKFILL[(s, from_ts)] = time.monotonic() + 86400
+        first_ms = min(cached)
+        ok, points = _fetch_defillama_series(s, cg, from_ts, first_ms // 1000)
+        points = {ts: p for ts, p in points.items() if ts < first_ms}
+        if not ok:
+            calls_failed += 1
+            continue
+        calls_ok += 1
+        if points:
+            _save_price_cache(conn, s, points)
+            # ces transferts avaient reçu le plus ancien prix alors connu
+            conn.execute(
+                "UPDATE cw_transfers SET usd_price=0, usd_value=0 WHERE wallet_id=?"
+                " AND LOWER(token_symbol)=? AND substr(block_time,1,10)<?",
+                (wallet_id, s, datetime.datetime.fromtimestamp(
+                    first_ms / 1000, datetime.timezone.utc).strftime("%Y-%m-%d")))
+        conn.commit()
     yesterday_ms = (now_ts // 86400 - 1) * 86400 * 1000
     for s in list(mapped.keys()):
         cached = _load_price_cache(conn, s)
@@ -1108,6 +1136,8 @@ def _normalize_prices(timeline: list[str], sym: str, sorted_prices: dict,
     result: list[float] = []
     sp = sorted_prices.get(sym, [])
     static = fallback.get(sym, 0.0) or current.get(sym, 0.0)
+    if sp and sp[0][1] > 0:
+        static = 0.0  # avant la série : 1er prix connu (ci-dessous), pas le dernier prix tx
     idx = 0
     last = 0.0
     for day_str in timeline:
