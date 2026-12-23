@@ -64,16 +64,17 @@ def test_inv_flows_wrappers_dividends_and_ytd():
     cto = _acc(c, "alice", "CTO Y", "bourse", "cto", 5000)
     av = _acc(c, "alice", "AV Z", "epargne", "av", 20000)
     _tx(c, pea, "deposit", 10000, "2022-01-10")
-    _tx(c, pea, "withdrawal", 500, "2026-03-01")
-    _tx(c, pea, "withdrawal", 200, "2025-12-01")  # pas YTD
+    y = datetime.date.today().year
+    _tx(c, pea, "withdrawal", 500, f"{y}-01-01")
+    _tx(c, pea, "withdrawal", 200, f"{y - 1}-12-01")  # pas YTD
     _tx(c, cto, "deposit", 5000)
     _tx(c, av, "deposit", 20000)
     p = _pos(c, cto, "AI.PA", "Air Liquide", 12, 141.5)
     _pos(c, cto, "IWDA.AS", "iShares MSCI World", 38, 118.4)
     c.execute("INSERT INTO dividend_events (position_id, ex_date, per_share)"
-              " VALUES (?,?,?)", (p, "2026-05-15", 3.2))
+              " VALUES (?,?,?)", (p, f"{y}-01-01", 3.2))
     c.execute("INSERT INTO dividend_events (position_id, ex_date, per_share)"
-              " VALUES (?,?,?)", (p, "2025-06-01", 2.9))
+              " VALUES (?,?,?)", (p, f"{y - 1}-06-01", 2.9))
     c.commit()
 
     fl = markets._inv_flows(c, ["alice"], ("pea", "cto"))
@@ -179,7 +180,7 @@ def test_seed_demo_invest_markers():
     aid = _acc(c, "demo", "CTO (Boursorama)", "bourse", "cto", 12000)
     pa = _pos(c, aid, "AI.PA", "Air Liquide", 12, 141.5)
     c.execute("INSERT INTO dividend_events (position_id, ex_date, per_share)"
-              " VALUES (?,?,?)", (pa, "2026-05-15", 3.2))
+              " VALUES (?,?,?)", (pa, f"{datetime.date.today().year}-01-01", 3.2))
     c.execute("INSERT INTO prices (symbol, price, currency, ts)"
               " VALUES ('AI.PA', 168.4, '', '2026-09-01T00:00:00Z')")
     c.commit()

@@ -335,8 +335,11 @@ def _seed_demo() -> None:
             "INSERT INTO positions (account_id, symbol, label, quantity, pru)"
             " VALUES (?,?,?,?,?)",
             (cto["id"], "IWDA.AS", "iShares Core MSCI World UCITS ETF", 38, 118.4))
-        for pid, sym, ps, exd in ((pa.lastrowid, "AI.PA", 3.2, "2026-05-15"),
-                                  (pb.lastrowid, "IWDA.AS", 0.35, "2026-02-20")):
+        # dates dans l'année en cours, jamais dans le futur (démo « depuis janvier »)
+        jan1 = date(date.today().year, 1, 1)
+        for pid, sym, ps, exd in (
+                (pa.lastrowid, "AI.PA", 3.2, max(jan1, date.today() - timedelta(days=200)).isoformat()),
+                (pb.lastrowid, "IWDA.AS", 0.35, max(jan1, date.today() - timedelta(days=280)).isoformat())):
             conn.execute(
                 "INSERT INTO dividend_events (position_id, ex_date, per_share)"
                 " VALUES (?,?,?)", (pid, exd, ps))

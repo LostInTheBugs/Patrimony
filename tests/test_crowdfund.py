@@ -207,6 +207,50 @@ def test_import_operations_owner_isolation():
     assert _row(conn, "SELECT COUNT(*) c FROM cf_projects WHERE owner='bob'")["c"] == 1
 
 
+def test_capital_due_includes_late_and_accrued_net_of_received():
+    """2026.12.041 : un projet en retard doit toujours son capital ; l'intérêt
+    latent ne recompte pas ce qui est déjà perçu."""
+    today = __import__("datetime").date(2026, 1, 1)
+    base = {"id": 1, "platform": "bricks", "name": "X", "invested": 100, "rate": 10,
+            "duration_months": 24, "start_date": "2025-01-01", "expected_end_date": None,
+            "repaid_capital": 30, "interest_received": 4}
+    late = cf.project_computed({**base, "status": "retard"}, today)
+    assert late["capital_due"] == 70
+    cur = cf.project_computed({**base, "status": "en_cours"}, today)
+    assert cur["accrued_interest"] == 6 and cur["total_gain"] == 10
+    more = cf.project_computed({**base, "status": "en_cours", "interest_received": 15}, today)
+    assert more["accrued_interest"] == 0 and more["total_gain"] == 15
+    assert cf.project_computed({**base, "status": "rembourse"}, today)["capital_due"] == 0
+
+
+def test_sync_lpb_interest_from_withholdings():
+    conn = _mk_conn()
+
+    def op(i, day, typ, amount, name=None):
+        return {"source_id": i, "op_date": day, "type": typ, "status": "Réussi",
+                "project_name": name, "contract_type": "", "amount": amount, "extra": {}}
+    rb = "Remboursement mensualité nº%d liée au projet %s"
+    cf.import_operations(conn, "u1", "lapremierebrique", [
+        op("a", "2024-01-01", "Souscription au projet P", -1000.0, "P"),
+        op("b", "2024-01-01", "Souscription au projet Q", -1000.0, "Q"),
+        op("c", "2025-03-01", rb % (1, "P"), 200.0, "P"),
+        op("d", "2025-03-01", "Prélèvement IR", -12.8), op("e", "2025-03-01", "CSG/CRDS", -17.2),
+        op("f", "2026-03-01", rb % (2, "P"), 80.0, "P"),
+        op("g", "2026-03-01", "Prélèvement IR", -6.4), op("h", "2026-03-01", "CSG/CRDS", -9.3),
+        # deux projets le même jour : ambigu, ignoré
+        op("i", "2026-04-01", rb % (3, "P"), 10.0, "P"), op("j", "2026-04-01", rb % (1, "Q"), 10.0, "Q"),
+        op("k", "2026-04-01", "CSG/CRDS", -1.86),
+    ])
+    get = lambda: {r["name"]: r["interest_received"] for r in
+                   conn.execute("SELECT name, interest_received FROM cf_projects")}
+    cf.sync_indicators_from_ops(conn, "u1")
+    assert get() == {"P": 150.0, "Q": 0}
+    # valeur de la capture, exacte au centime : conservée
+    conn.execute("UPDATE cf_projects SET interest_received=149.5 WHERE name='P'")
+    cf.sync_indicators_from_ops(conn, "u1")
+    assert get()["P"] == 149.5
+
+
 def test_sync_indicators_from_ops():
     conn = _mk_conn()
     ops = [

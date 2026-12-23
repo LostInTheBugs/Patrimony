@@ -269,7 +269,7 @@ def _due_crowdfunding(conn, owners, today, horizon, out):
         params = {"platform": p.get("platform") or "", "name": p["name"]}
         if p["status"] == "retard" or p["is_late"]:
             days = p["days_delayed"]
-            end = p.get("expected_end_date")
+            shown_due = p.get("expected_end_date")
             if not days:
                 # Statut « retard » posé par la plateforme : l'échéance affichée
                 # est souvent déjà reportée (donc dans le futur). Le retard se
@@ -284,7 +284,7 @@ def _due_crowdfunding(conn, owners, today, horizon, out):
             else:
                 sev = "medium"
             out.add("cf_late", "due", sev, f"cf_late:{p['id']}", **base,
-                    date_=end, amount=due,
+                    date_=shown_due, amount=due,
                     params={**params, "days": days or None})
             continue
         exp = p.get("expected_end_date")

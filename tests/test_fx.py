@@ -205,7 +205,9 @@ def test_fx_history_backfill_month_ends_and_deep_conversion(admin_c, monkeypatch
     assert s["fx_asof"] == "2020-02-15"
     assert s["total_value"] == 1000.0
     # l'ancienne valeur (2020-01-10) convertie au 31/01 dans l'historique
-    h = c.get("/api/history?months=84").json()
+    today = datetime.date.today()
+    months = (today.year - 2020) * 12 + today.month
+    h = c.get(f"/api/history?months={months}").json()
     jan20 = h["labels"].index("2020-01")
     assert abs(h["series"]["bourse"][jan20] - 1000.0) < 0.01  # 1100/1.10
 

@@ -317,6 +317,25 @@ def test_family_pref_for_admin(admin_c):
     assert not any(x["owner"] == "alr08" for x in _get(admin_c)["items"])
 
 
+def test_cf_late_then_dated_project_does_not_break_source(admin_c):
+    """2026.12.041 : un projet en retard suivi d'un projet daté en cours
+    interrompait le contrôle crowdfunding (les suivants étaient perdus)."""
+    c = _new_member(admin_c, "alr_cfo")
+    now = _dt.datetime.now().isoformat()
+    for name, due, st in (("Retard 1", TODAY + timedelta(days=200), "retard"),
+                          ("Bientôt", TODAY + timedelta(days=5), "en_cours"),
+                          ("Retard 2", None, "retard")):
+        _sql("INSERT INTO cf_projects (owner, platform, name, invested, rate, duration_months,"
+             " start_date, expected_end_date, status, created_at, updated_at)"
+             " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+             ("alr_cfo", "bricks", name, 100, 10, 12, (TODAY - timedelta(days=500)).isoformat(),
+              due and due.isoformat(), st, now, now))
+    d = _get(c)
+    assert d["errors"] == []
+    assert {x["account"] for x in d["items"] if x["code"] == "cf_late"} == {"Retard 1", "Retard 2"}
+    assert [x["account"] for x in d["items"] if x["code"] == "due_cf"] == ["Bientôt"]
+
+
 def test_cf_late_status_measured_from_initial_due_date(admin_c):
     """2026.12.038 : statut « retard » de la plateforme avec échéance reportée
     dans le futur → retard compté depuis l'échéance initiale (début + durée),
