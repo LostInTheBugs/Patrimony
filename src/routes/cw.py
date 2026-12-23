@@ -1,11 +1,54 @@
+import sqlite3
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from src import crypto
-from src.db import db
+from starlette.concurrency import run_in_threadpool
+
+from src import crypto, vault
+from src.db import _CTX, db, db_main
+from src.errors import VaultLocked
 from src.security import _audit, _need, _visible_owners
 
 
 router = APIRouter()
+
+
+def _refresh_main(owner: str, wid: int | None) -> dict:
+    conn = db_main()  # ouverte dans le thread qui l'utilise
+    try:
+        return crypto.refresh_wallets(conn, owner, wid)
+    finally:
+        conn.close()
+
+
+async def _refresh(owner: str, wid: int | None) -> dict:
+    """Rafraîchissement hors event loop : le réseau peut prendre des minutes
+    et l'application doit continuer à répondre. L'appelant tient
+    refresh_claimed().
+
+    Coffre ouvert : sa connexion est partagée par toutes les requêtes du
+    compte, et le middleware y annule les écritures non validées à la fin de
+    chacune. Le thread travaille donc sur une copie en mémoire, reportée d'un
+    bloc à la fin."""
+    v = (_CTX.get() or {}).get("vault")
+    if v is None:
+        return await run_in_threadpool(_refresh_main, owner, wid)
+    copy = sqlite3.connect(":memory:", check_same_thread=False)
+    try:
+        copy.row_factory = sqlite3.Row
+        v["conn"].backup(copy)
+        report = await run_in_threadpool(crypto.refresh_wallets, copy, owner, wid)
+        if vault.VAULTS.get(owner) is not v or v["conn"] is None:
+            raise VaultLocked()  # verrouillé pendant le rafraîchissement
+        try:
+            crypto.merge_refresh(v["conn"], copy, owner)
+            v["conn"].commit()
+        except Exception:
+            v["conn"].rollback()
+            raise
+        return report
+    finally:
+        copy.close()
 
 # ------------------------------------------------------------- module Crypto (v2026.09.050)
 
@@ -45,10 +88,9 @@ async def cw_wallets_add(request: Request):
                                     status_code=409)
             try:
                 try:
-                    report = crypto.refresh_wallet(conn, u["username"], w["id"])
+                    report = await _refresh(u["username"], w["id"])
                 except ValueError as e:
                     return JSONResponse({"detail": str(e)}, status_code=400)
-                conn.commit()
             finally:
                 crypto.refresh_release(u["username"])
         else:
@@ -64,6 +106,9 @@ async def cw_wallets_add(request: Request):
 @router.delete("/api/cw/wallets/{wid}")
 async def cw_wallets_delete(wid: int, request: Request):
     u = _need(request)
+    if crypto.refresh_busy(u["username"]):
+        return JSONResponse({"detail": "Rafraîchissement déjà en cours"},
+                            status_code=409)
     conn = db()
     try:
         try:
@@ -82,8 +127,8 @@ async def cw_wallets_delete(wid: int, request: Request):
 @router.post("/api/cw/refresh")
 async def cw_refresh(request: Request):
     """Rafraîchit un wallet (ou tous ceux du compte) : scan → transferts →
-    prix → série → intégration. Synchrone (le premier passage peut durer
-    quelques minutes) ; 409 si déjà en cours."""
+    prix → série → intégration. La réponse arrive à la fin (le premier
+    passage peut durer quelques minutes) ; 409 si déjà en cours."""
     u = _need(request)
     wid = None
     try:
@@ -94,26 +139,16 @@ async def cw_refresh(request: Request):
     if not crypto.refresh_claimed(u["username"]):
         return JSONResponse({"detail": "Rafraîchissement déjà en cours"},
                             status_code=409)
-    conn = db()
     try:
-        try:
-            if wid:
-                report = crypto.refresh_wallet(conn, u["username"], int(wid))
-            else:
-                report = {"wallets": [crypto.refresh_wallet(
-                    conn, u["username"], r["id"])
-                    for r in conn.execute(
-                        "SELECT id FROM cw_wallets WHERE owner=?",
-                        (u["username"],)).fetchall()]}
-            conn.commit()
-        except ValueError as e:
-            return JSONResponse({"detail": str(e)}, status_code=400)
-        except Exception as e:
-            conn.rollback()
-            return JSONResponse({"detail": str(e)[:300]}, status_code=500)
+        report = await _refresh(u["username"], int(wid) if wid else None)
+    except VaultLocked:
+        raise
+    except ValueError as e:
+        return JSONResponse({"detail": str(e)}, status_code=400)
+    except Exception as e:
+        return JSONResponse({"detail": str(e)[:300]}, status_code=500)
     finally:
         crypto.refresh_release(u["username"])
-        conn.close()
     _audit(u["username"], "Module crypto : rafraîchissement", f"wallet={wid or 'tous'}")
     return {"ok": True, "report": report}
 
