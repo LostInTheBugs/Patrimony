@@ -2,6 +2,20 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.045] — 2026-12-23
+
+### Added
+
+- **Automatic backups on the server** (Settings → Data, admin only): on by
+  default, every night, with no setup. The list shows these copies and those
+  taken before each update; each can be downloaded or restored in one click.
+  Restoring first sets the current state aside and logs everyone out. A backup
+  that stops succeeding raises an alert.
+
+### Changed
+
+- The copy to another machine is now an optional, folded section.
+
 ## [2026.12.044] — 2026-12-23
 
 ### Fixed
