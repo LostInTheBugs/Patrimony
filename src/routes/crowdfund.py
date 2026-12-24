@@ -86,6 +86,7 @@ async def cf_create_project(body: CfProjectIn, request: Request):
              body.notes.strip(), crowdfund.now_iso(), crowdfund.now_iso()),
         )
         pid = cur.lastrowid
+        crowdfund.mark_data(conn, u["username"], body.platform)
         crowdfund.refresh_integration(conn, u["username"])
         conn.commit()
         out = _cf_row_to_project(conn, pid, u["username"])
@@ -124,6 +125,7 @@ async def cf_update_project(pid: int, body: CfProjectIn, request: Request):
              body.valuation, body.reinvested_from, body.notes.strip(),
              crowdfund.now_iso(), pid),
         )
+        crowdfund.mark_data(conn, u["username"], body.platform)
         crowdfund.refresh_integration(conn, u["username"])
         conn.commit()
         out = _cf_row_to_project(conn, pid, u["username"])
@@ -259,6 +261,7 @@ async def cf_import_xlsx(body: CfImportIn, request: Request):
     try:
         summary = crowdfund.import_operations(conn, u["username"], platform, ops)
         crowdfund.sync_indicators_from_ops(conn, u["username"])
+        crowdfund.mark_data(conn, u["username"], platform)
         crowdfund.refresh_integration(conn, u["username"])
         conn.commit()
     finally:
@@ -305,6 +308,7 @@ async def cf_update_platform(body: CfPlatformIn, request: Request):
             (u["username"], body.platform, vals["balance"], vals["deposited"],
              vals["invested_value"], crowdfund.now_iso(),
              vals["balance"], vals["deposited"], vals["invested_value"], crowdfund.now_iso()))
+        crowdfund.mark_data(conn, u["username"], body.platform)
         crowdfund.refresh_integration(conn, u["username"])
         conn.commit()
     finally:

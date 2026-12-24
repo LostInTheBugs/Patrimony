@@ -2,6 +2,17 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.050] — 2026-12-24
+
+### Fixed
+
+- **Reliability — date of the crowdfunding platforms**: any capture, import or
+  edit gave today's date to both Bricks.co and La Première Brique, even when
+  only one of them had been updated. Each platform now shows the date of its
+  own last capture, import or manual entry. Existing dates are recovered from
+  the stored captures. These platforms are only updated on request, so they now
+  use the 45-day crowdfunding threshold instead of the 7-day automatic one.
+
 ## [2026.12.049] — 2026-12-24
 
 ### Fixed
