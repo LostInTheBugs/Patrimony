@@ -2,6 +2,24 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.049] — 2026-12-24
+
+### Fixed
+
+- **Family — deleted member**: API tokens, crypto wallets, settings and
+  crowdfunding reports of a deleted member stayed in the database. A new member
+  created with the same name inherited them, and an old token worked again.
+  Deletion now removes everything, and creating a member first clears leftovers
+  from earlier deletions.
+- **Password change**: other signed-in devices stayed signed in for up to 30
+  days. They now have to sign in again; the device making the change stays
+  signed in. Same after a recovery with the vault recovery key.
+- **Crowdfunding — date of a loss**: a lost project saved without an end date
+  had its loss moved to the day of its latest change, which rewrote past net
+  worth. The day of the loss is now recorded once.
+- Tests no longer depend on the 2026 tax rules (two would have failed from
+  2027-01-01).
+
 ## [2026.12.048] — 2026-12-23
 
 ### Fixed

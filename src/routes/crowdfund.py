@@ -78,7 +78,8 @@ async def cf_create_project(body: CfProjectIn, request: Request):
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (u["username"], body.platform, body.name.strip(), body.city.strip(),
              body.invested, body.rate, body.duration_months, body.start_date,
-             body.expected_end_date, body.actual_end_date, body.status,
+             body.expected_end_date,
+             crowdfund.end_date_for(body.status, body.actual_end_date), body.status,
              body.repaid_capital, body.interest_received, body.interest_net,
              body.interest_remaining, body.interest_remaining_net, body.real_rate,
              body.valuation, body.contract_type, body.reinvested_from,
@@ -103,8 +104,8 @@ async def cf_update_project(pid: int, body: CfProjectIn, request: Request):
     conn = db()
     try:
         row = conn.execute(
-            "SELECT id FROM cf_projects WHERE id=? AND owner=?", (pid, u["username"])
-        ).fetchone()
+            "SELECT id, status, actual_end_date, updated_at FROM cf_projects WHERE id=? AND owner=?",
+            (pid, u["username"])).fetchone()
         if row is None:
             return JSONResponse({"detail": "Projet introuvable"}, status_code=404)
         conn.execute(
@@ -116,7 +117,8 @@ async def cf_update_project(pid: int, body: CfProjectIn, request: Request):
                WHERE id=?""",
             (body.platform, body.name.strip(), body.city.strip(), body.invested,
              body.rate, body.duration_months, body.start_date, body.expected_end_date,
-             body.actual_end_date, body.status, body.repaid_capital,
+             crowdfund.end_date_for(body.status, body.actual_end_date, row),
+             body.status, body.repaid_capital,
              body.interest_received, body.interest_net, body.interest_remaining,
              body.interest_remaining_net, body.real_rate, body.contract_type,
              body.valuation, body.reinvested_from, body.notes.strip(),

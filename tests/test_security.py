@@ -239,3 +239,62 @@ def test_csv_exports_isolated_and_utf8():
     # type inconnu → 404 ; non authentifié → 401
     assert m.get("/api/export/csv/nimporte-quoi").status_code == 404
     assert TestClient(app.app).get("/api/export/csv/accounts").status_code == 401
+
+
+def test_deleted_member_leaves_nothing_to_a_namesake():
+    """2026.12.049 : ni jeton d'API, ni wallet, ni réglage ne survivent à la
+    suppression d'un membre, même si son nom ressert."""
+    from src.db import db_main
+    admin_c = TestClient(app.app)
+    _login(admin_c, "admin", "admin-test-2026")
+    new = {"username": "homonyme", "password": PWD, "mode": "standard"}
+    seed = ("INSERT INTO cw_wallets (owner, label, address) VALUES ('homonyme','w','0x1')",
+            "INSERT INTO settings (member, key, value) VALUES ('homonyme','tax_salary',50000)",
+            "INSERT INTO cf_reports (owner, created_at) VALUES ('homonyme','x')")
+
+    def left():
+        conn = db_main()
+        try:
+            return [t for t, col in (("cw_wallets", "owner"), ("settings", "member"),
+                                     ("cf_reports", "owner"), ("api_tokens", "username"))
+                    if conn.execute(f"SELECT 1 FROM {t} WHERE {col}='homonyme'").fetchone()]
+        finally:
+            conn.close()
+
+    assert admin_c.post("/api/family", json=new).status_code == 200
+    m = TestClient(app.app)
+    _login(m, "homonyme", PWD)
+    tok = {"Authorization": "Bearer " + m.post("/api/tokens", json={"name": "t"}).json()["token"]}
+    conn = db_main()
+    for q in seed:
+        conn.execute(q)
+    conn.commit()
+    conn.close()
+    bare = TestClient(app.app)
+    assert bare.get("/api/accounts", headers=tok).status_code == 200
+    assert admin_c.delete("/api/family/homonyme").status_code == 200
+    assert left() == []
+    # restes d'une suppression faite par une version antérieure
+    conn = db_main()
+    for q in seed:
+        conn.execute(q)
+    conn.commit()
+    conn.close()
+    assert admin_c.post("/api/family", json=new).status_code == 200
+    assert left() == []
+    assert bare.get("/api/accounts", headers=tok).status_code == 401
+    assert admin_c.delete("/api/family/homonyme").status_code == 200
+
+
+def test_password_change_signs_out_other_devices():
+    admin_c = TestClient(app.app)
+    _login(admin_c, "admin", "admin-test-2026")
+    assert admin_c.post("/api/family", json={"username": "deux-app", "password": PWD,
+                                             "mode": "standard"}).status_code == 200
+    a, b = TestClient(app.app), TestClient(app.app)
+    _login(a, "deux-app", PWD)
+    _login(b, "deux-app", PWD)
+    assert a.post("/api/auth/password", json={"current": PWD, "new": PWD + "x"}).status_code == 200
+    assert a.get("/api/accounts").status_code == 200
+    assert b.get("/api/accounts").status_code == 401
+    assert admin_c.delete("/api/family/deux-app").status_code == 200

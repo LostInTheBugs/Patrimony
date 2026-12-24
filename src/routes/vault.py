@@ -128,6 +128,7 @@ async def vault_recover(body: RecoveryIn, request: Request, response: Response):
             if e.audit:
                 _audit(uname, "Échec de récupération")
             return JSONResponse({"detail": str(e)}, status_code=400)
+        conn.execute("DELETE FROM sessions WHERE username=?", (uname,))  # anciens appareils
         token = _mk_session(conn, uname)
         conn.execute(
             "UPDATE users SET password=?, must_change=0 WHERE username=?",
