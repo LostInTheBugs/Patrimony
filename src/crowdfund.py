@@ -435,7 +435,7 @@ def _find_or_create_project(conn, owner: str, platform: str, pname: str,
             if cur["start_date"] and cur["start_date"] < start_date:
                 new_start = cur["start_date"]
             conn.execute(
-                "UPDATE cf_projects SET invested=?, start_date=?, updated_at=? WHERE id=?",
+                f"UPDATE cf_projects SET invested=?, start_date=?, {KEEP_LOSS_DATE}, updated_at=? WHERE id=?",
                 (new_invested, new_start, now_iso(), pid),
             )
         return pid
@@ -1155,6 +1155,7 @@ def run_ingest(conn, owner: str, captures: list) -> dict:
             continue
         matched += 1
         updates, uparams = [], []
+        became_lost = False
         if "rate" in it and (p["rate"] is None or p["rate"] <= 0):
             updates.append("rate=?")
             uparams.append(round(it["rate"], 2))
@@ -1204,6 +1205,12 @@ def run_ingest(conn, owner: str, captures: list) -> dict:
             if mapped and p["status"] in ("en_cours", "retard") and mapped != "en_cours" and mapped != p["status"]:
                 updates.append("status=?")
                 uparams.append(mapped)
+                became_lost = mapped == "perdu" and not p["actual_end_date"]
+        if became_lost:
+            updates.append("actual_end_date=?")
+            uparams.append(date.today().isoformat())
+        elif updates:
+            updates.append(KEEP_LOSS_DATE)
         if updates:
             uparams.append(p["id"])
             conn.execute(
@@ -1364,6 +1371,23 @@ def summary_agg(conn, owners: list[str]) -> dict:
         "by_platform": [{"key": k, **v}
                         for k, v in sorted(by_platform.items(), key=lambda kv: -kv[1]["invested"])],
     }
+
+
+# À joindre à toute écriture automatique qui change updated_at : un projet perdu
+# sans date de fin garde le jour de sa perte (SQLite lit ici les anciennes valeurs).
+KEEP_LOSS_DATE = ("actual_end_date=CASE WHEN status='perdu' AND COALESCE(actual_end_date,'')=''"
+                  " THEN substr(updated_at,1,10) ELSE actual_end_date END")
+
+
+def end_date_for(status: str, end: str | None, old=None) -> str | None:
+    """Date de fin à enregistrer : un projet « perdu » sans date reçoit celle du
+    jour où il l'est devenu. Sinon la perte se redaterait à chaque modification
+    et l'historique du patrimoine changerait avec elle."""
+    if status != "perdu" or end:
+        return end
+    if old is not None and old["status"] == "perdu" and not old["actual_end_date"]:
+        return loss_date(old, date.today()).isoformat()
+    return date.today().isoformat()
 
 
 def loss_date(p, today: date) -> date:

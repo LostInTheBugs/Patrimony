@@ -667,3 +667,31 @@ def test_lost_lpb_project_leaves_net_worth_at_loss_date():
         c.put(f"/api/cf/projects/{pid}", json={**body, "name": "Perdu", "status": "perdu"})
         now = values()
         assert now[today.isoformat()] == 210 and now[f"{y}-06-30"] == 310
+
+
+def test_loss_date_does_not_move_on_later_changes():
+    """2026.12.049 : le jour de la perte est enregistré ; corriger une note plus
+    tard, ou une capture de la plateforme, ne la redate pas."""
+    today = __import__("datetime").date.today().isoformat()
+    with TestClient(app.app) as c:
+        _login(c, "admin", "admin-test-2026")
+        body = {"platform": "lapremierebrique", "name": "Perte datée", "invested": 100,
+                "status": "retard", "start_date": "2024-01-10", "duration_months": 6}
+        pid = c.post("/api/cf/projects", json=body).json()["id"]
+        r = c.put(f"/api/cf/projects/{pid}", json={**body, "status": "perdu"})
+        assert r.json()["actual_end_date"] == today
+        # projet perdu enregistré par la 2026.12.048, sans date de fin
+        for change in ("put", "auto"):
+            conn = db_main()
+            conn.execute("UPDATE cf_projects SET actual_end_date=NULL,"
+                         " updated_at='2025-03-04T10:00:00' WHERE id=?", (pid,))
+            if change == "auto":
+                conn.execute(f"UPDATE cf_projects SET {cf.KEEP_LOSS_DATE},"
+                             " updated_at='2026-01-01T00:00:00' WHERE id=?", (pid,))
+            conn.commit()
+            conn.close()
+            if change == "put":
+                c.put(f"/api/cf/projects/{pid}", json={**body, "status": "perdu", "notes": "x"})
+            p = next(x for x in c.get("/api/cf/projects").json()["projects"] if x["id"] == pid)
+            assert p["actual_end_date"] == "2025-03-04", change
+        assert c.delete(f"/api/cf/projects/{pid}").status_code == 200

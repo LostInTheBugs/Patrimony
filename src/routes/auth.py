@@ -217,6 +217,9 @@ async def change_password(body: PwdIn, request: Request):
         "UPDATE users SET password=?, must_change=0 WHERE username=?",
         (_hash(body.new), u["username"]),
     )
+    # les autres appareils se reconnectent ; la session qui fait le changement reste
+    conn.execute("DELETE FROM sessions WHERE username=? AND token<>?",
+                 (u["username"], request.cookies.get(COOKIE) or ""))
     conn.commit()
     conn.close()
     _audit(u["username"], "Changement de mot de passe")

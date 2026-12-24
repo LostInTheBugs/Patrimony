@@ -15,6 +15,27 @@ from src.security import _audit, _audit_mode_cache, _hash, _need
 router = APIRouter()
 
 
+# Tout ce qui porte le nom d'un membre, enfants avant parents (le reste suit par
+# cascade : valorisations, opérations, règles, positions, transferts, séries).
+_MEMBER_TABLES = (
+    ("username", ("sessions", "api_tokens")),
+    ("member", ("settings",)),
+    ("owner", ("cf_operations", "cf_projects", "cf_platforms", "cf_captures", "cf_reports",
+               "cw_scans", "cw_history", "cw_transfers", "cw_wallets",
+               "tco_imputations", "tco_items", "loc_payments", "loc_contracts", "goals",
+               "event_scenarios", "anomaly_ignores", "alert_prefs", "alert_state",
+               "loans", "accounts")),
+)
+
+
+def _purge_member(conn: sqlite3.Connection, uname: str) -> None:
+    """Efface les données et les accès d'un membre. Le nom peut resservir : rien
+    ne doit passer à l'homonyme, surtout pas un jeton d'API."""
+    for col, tables in _MEMBER_TABLES:
+        for t in tables:
+            conn.execute(f"DELETE FROM {t} WHERE {col}=?", (uname,))
+
+
 def _member_totals(conn: sqlite3.Connection, username: str) -> dict:
     """Total valeur + coût d'un membre (standard uniquement — jamais appelé pour protected)."""
     rows = conn.execute("SELECT id, cost_basis FROM accounts WHERE owner=? AND active=1", (username,)).fetchall()
@@ -74,6 +95,7 @@ async def family_create(body: FamilyIn, request: Request):
     if conn.execute("SELECT username FROM users WHERE username=?", (username,)).fetchone():
         conn.close()
         return JSONResponse({"detail": "Ce nom d'utilisateur existe déjà"}, status_code=400)
+    _purge_member(conn, username)  # restes d'un homonyme supprimé avant 2026.12.049
     conn.execute(
         "INSERT INTO users (username, password, display_name, role, mode, must_change)"
         " VALUES (?,?,?, 'member', ?, ?)",
@@ -133,22 +155,8 @@ async def family_delete(username: str, request: Request):
         return JSONResponse({"detail": "Membre introuvable"}, status_code=404)
     # ferme un éventuel coffre ouvert (suppression = destruction des données chiffrées)
     vault.unregister(uname)
-    conn.execute("DELETE FROM sessions WHERE username=?", (uname,))
     conn.execute("DELETE FROM users WHERE username=?", (uname,))  # cascade : vaults
-    conn.execute("DELETE FROM cf_operations WHERE owner=?", (uname,))
-    conn.execute("DELETE FROM cf_projects WHERE owner=?", (uname,))
-    conn.execute("DELETE FROM cf_platforms WHERE owner=?", (uname,))
-    conn.execute("DELETE FROM tco_imputations WHERE owner=?", (uname,))
-    conn.execute("DELETE FROM tco_items WHERE owner=?", (uname,))
-    conn.execute("DELETE FROM loc_payments WHERE owner=?", (uname,))
-    conn.execute("DELETE FROM loc_contracts WHERE owner=?", (uname,))  # Locations & TCO v2026.09.058
-    conn.execute("DELETE FROM goals WHERE owner=?", (uname,))  # Objectifs v2026.12.008
-    conn.execute("DELETE FROM event_scenarios WHERE owner=?", (uname,))  # Événements 2026.12.026
-    conn.execute("DELETE FROM anomaly_ignores WHERE owner=?", (uname,))  # Anomalies 2026.12.029
-    conn.execute("DELETE FROM alert_prefs WHERE owner=?", (uname,))  # Alertes 2026.12.033
-    conn.execute("DELETE FROM alert_state WHERE owner=?", (uname,))
-    conn.execute("DELETE FROM loans WHERE owner=?", (uname,))  # module Crédits v2026.09.056
-    conn.execute("DELETE FROM accounts WHERE owner=?", (uname,))  # cascade : valuations/transactions/règles
+    _purge_member(conn, uname)
     conn.commit()
     conn.close()
     _audit_mode_cache.pop(uname, None)  # un recréé du même nom repart d'un mode propre

@@ -23,6 +23,7 @@ crypto (test_crypto), cycle de vie du coffre (test_recovery), flux profonds
 Locations/TCO (test_estate) et crowdfunding (test_crowdfund).
 """
 import os
+from datetime import date
 import tempfile
 
 _tmp = tempfile.mkdtemp(prefix="pat-scen-")
@@ -39,6 +40,12 @@ from fastapi.testclient import TestClient
 
 import src.app as app
 from src.db import db
+from src.tax.rules import ruleset_or_latest
+
+
+def _ruleset(country):
+    """Règles de l'année en cours (ces tests passent aussi en 2027 et après)."""
+    return ruleset_or_latest(country, date.today().year)[0]["version"]
 
 
 def _login(c, user, pwd):
@@ -135,7 +142,7 @@ def test_scenario_liquidation_chaine_complete():
 
     # --- PV (cas dorés FR-2026) ---
     t_pea = _est(c, pea)
-    assert t_pea["regime"] == "pea" and t_pea["ruleset_version"] == "FR-2026"
+    assert t_pea["regime"] == "pea" and t_pea["ruleset_version"] == _ruleset("fr")
     assert t_pea["income_tax"] == 0.0
     assert t_pea["social_contributions"] == pytest.approx(6500 * 0.186, abs=0.01)
 
@@ -206,7 +213,7 @@ def test_scenario_demenagement_fr_lu():
                     cost=100000.0, value=142800.0, open_date="2020-01-10")
 
     d_fr = _est(c, aid)
-    assert d_fr["ruleset_version"] == "FR-2026"
+    assert d_fr["ruleset_version"] == _ruleset("fr")
     assert d_fr["regime"] == "cto"
     assert d_fr["income_tax"] == pytest.approx(42800 * 0.128, abs=0.01)
     assert d_fr["social_contributions"] == pytest.approx(42800 * 0.186, abs=0.01)
@@ -223,7 +230,7 @@ def test_scenario_demenagement_fr_lu():
     assert r.status_code == 200, r.text
 
     d_lu = _est(c, aid)
-    assert d_lu["ruleset_version"] == "LU-2026"
+    assert d_lu["ruleset_version"] == _ruleset("lu")
     assert d_lu["income_tax"] == 0.0
     assert d_lu["social_contributions"] == 0.0
     assert d_lu["estimated_net_gain"] == pytest.approx(42800.0, abs=0.01)
