@@ -130,6 +130,7 @@ def schema_data(conn: sqlite3.Connection) -> None:
             deposited REAL DEFAULT 0,
             invested_value REAL DEFAULT 0,
             updated_at TEXT DEFAULT '',
+            data_at TEXT DEFAULT '',
             PRIMARY KEY (owner, platform)
         );
         CREATE TABLE IF NOT EXISTS cf_projects (
@@ -421,6 +422,14 @@ def schema_data(conn: sqlite3.Connection) -> None:
             conn.execute(ddl)
         except sqlite3.OperationalError:
             pass  # colonne déjà présente
+    # crowdfunding (2026.12.050) : date des dernières données reçues, par plateforme
+    try:
+        conn.execute("ALTER TABLE cf_platforms ADD COLUMN data_at TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass  # colonne déjà présente
+    else:
+        from src import crowdfund
+        crowdfund.backfill_data_at(conn)
     try:
         conn.execute("ALTER TABLE income_rules ADD COLUMN kind TEXT NOT NULL DEFAULT 'income'")
     except sqlite3.OperationalError:

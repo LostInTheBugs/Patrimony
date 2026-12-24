@@ -618,6 +618,56 @@ def test_cf_ingest_bricks_rows_2026_12():
     assert c.delete(f"/api/tokens/{tid}").status_code == 200
 
 
+def test_each_platform_keeps_its_own_data_date():
+    """2026.12.050 : mettre à jour une plateforme ne rajeunit pas l'autre dans
+    la page Fiabilité ; une page sans projet suivi ne rajeunit rien."""
+    import json
+    from datetime import datetime, timedelta, timezone
+    from src import crowdfund, reliability
+    from src.db import db_main
+
+    now = datetime.now(timezone.utc)
+    ms = lambda days: int((now - timedelta(days=days)).timestamp() * 1000)
+    cap = lambda plat, name, days: {
+        "platform": plat, "url": "https://x/" + name, "ts": ms(days), "status": 200,
+        "body": {"_dom": {"cards": [{"name": name, "duration_months": 12}]}}}
+    age = lambda conn: {
+        a["name"]: (a["days"], a["threshold"])
+        for a in reliability.data_health(conn, ["dates"])["accounts"]}
+    old = (now - timedelta(days=60)).isoformat(timespec="seconds")
+    conn = db_main()
+    try:
+        for plat, name in (("bricks", "Projet Alpha"), ("lapremierebrique", "Projet Beta")):
+            conn.execute(
+                "INSERT INTO cf_projects (owner, platform, name, invested, created_at, updated_at)"
+                " VALUES ('dates',?,?,100,?,?)", (plat, name, old, old))
+            conn.execute("INSERT INTO cf_platforms (owner, platform, balance) VALUES ('dates',?,10)", (plat,))
+
+        def ingest(*caps):
+            crowdfund.run_ingest(conn, "dates", list(caps))
+            crowdfund.refresh_integration(conn, "dates")
+
+        ingest(cap("bricks", "Projet Alpha", 50), cap("lapremierebrique", "Projet Beta", 9))
+        assert age(conn) == {"Bricks.co": (50, 45), "La Première Brique": (9, 45)}
+        # Bricks seul ; une page de connexion LPB ; une capture plus ancienne
+        ingest(cap("bricks", "Projet Alpha", 0), cap("lapremierebrique", "Connexion", 0),
+               cap("lapremierebrique", "Projet Beta", 20))
+        assert age(conn) == {"Bricks.co": (0, 45), "La Première Brique": (9, 45)}
+        # base d'avant la 050 : dates retrouvées dans les captures conservées
+        conn.execute("UPDATE cf_platforms SET data_at='' WHERE owner='dates'")
+        conn.execute("UPDATE cf_projects SET updated_at=? WHERE owner='dates'", (old,))
+        crowdfund.backfill_data_at(conn)
+        assert age(conn) == {"Bricks.co": (0, 45), "La Première Brique": (9, 45)}
+        # la sauvegarde du module conserve les dates
+        payload = json.loads(json.dumps(crowdfund.export_payload(conn, "dates")))
+        assert crowdfund.do_cf_import(conn, "dates", payload) is None
+        crowdfund.refresh_integration(conn, "dates")
+        assert age(conn)["La Première Brique"] == (9, 45)
+    finally:
+        conn.rollback()
+        conn.close()
+
+
 def test_lost_lpb_project_leaves_net_worth_at_loss_date():
     """2026.12.048 : un projet LPB perdu ne compte plus, à partir du jour de la
     perte seulement ; l'historique antérieur et les autres projets sont intacts."""

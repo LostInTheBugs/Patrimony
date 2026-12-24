@@ -1053,6 +1053,9 @@ def run_ingest(conn, owner: str, captures: list) -> dict:
         "SELECT * FROM cf_projects WHERE owner=?", (owner,)
     ).fetchall()
 
+    seen_at: dict[str, str] = {}  # projet → date de sa capture la plus récente
+    data_at: dict[str, str] = {}  # plateforme → idem (projets ou solde lus)
+
     def _absorb(items):
         for it in items:
             name = (it.get("name") or "").strip()
@@ -1061,6 +1064,7 @@ def run_ingest(conn, owner: str, captures: list) -> dict:
             key = _norm_scrape(name)
             if not key:
                 continue
+            seen_at[key] = max(seen_at.get(key, ""), cap_at)
             if key not in found:
                 found[key] = dict(it)
                 continue
@@ -1078,6 +1082,7 @@ def run_ingest(conn, owner: str, captures: list) -> dict:
         body = c.get("body")
         if not body:
             continue
+        cap_at = _iso_utc(c.get("ts"))
         if isinstance(body, dict) and "_dom" in body:
             dom_captures += 1
             dom = body["_dom"]
@@ -1127,6 +1132,7 @@ def run_ingest(conn, owner: str, captures: list) -> dict:
                     v = _to_float(m.group(1))
                     plat = (c.get("platform") or "").strip()
                     if v and v > 0 and plat in CF_PLATFORMS:
+                        data_at[plat] = max(data_at.get(plat, ""), cap_at)
                         row = conn.execute(
                             "SELECT balance FROM cf_platforms WHERE owner=? AND platform=?",
                             (owner, plat)).fetchone()
@@ -1154,6 +1160,7 @@ def run_ingest(conn, owner: str, captures: list) -> dict:
         if p is None:
             continue
         matched += 1
+        data_at[p["platform"]] = max(data_at.get(p["platform"], ""), seen_at[key])
         updates, uparams = [], []
         became_lost = False
         if "rate" in it and (p["rate"] is None or p["rate"] <= 0):
@@ -1217,6 +1224,9 @@ def run_ingest(conn, owner: str, captures: list) -> dict:
                 f"UPDATE cf_projects SET {', '.join(updates)}, updated_at=? WHERE id=?",
                 uparams[:-1] + [now_iso(), p["id"]])
             updated.append(p["name"])
+
+    for plat, when in data_at.items():
+        mark_data(conn, owner, plat, when)
 
     # rapport de conformité : montant site vs montant exporté (opérations)
     report = []
@@ -1617,6 +1627,65 @@ def is_manual_crowdfunding(conn, row) -> bool:
             and not is_cf_account(conn, row["id"]))
 
 
+def _iso_utc(ts) -> str:
+    """Horodatage d'une capture (ms epoch de l'extension, ou ISO) → ISO UTC,
+    jamais dans le futur ; illisible ou absent → maintenant."""
+    now = datetime.now(timezone.utc)
+    try:
+        d = datetime.fromtimestamp(float(ts) / 1000, timezone.utc)
+    except (TypeError, ValueError, OverflowError, OSError):
+        try:
+            d = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+            d = d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+        except ValueError:
+            d = now
+    return min(d, now).astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def mark_data(conn, owner: str, platform: str, when: str | None = None) -> None:
+    """Note que des données de CETTE plateforme viennent d'être reçues ou
+    saisies. refresh_integration recalcule toutes les plateformes à chaque
+    écriture : la date de ses valorisations ne dit rien de l'âge des données."""
+    when = when or now_iso()
+    conn.execute(
+        "INSERT INTO cf_platforms (owner, platform, data_at) VALUES (?,?,?)"
+        " ON CONFLICT(owner, platform)"
+        " DO UPDATE SET data_at=MAX(COALESCE(data_at,''), excluded.data_at)",
+        (owner, platform, when))
+
+
+def backfill_data_at(conn, owner: str | None = None) -> None:
+    """Date des données des plateformes qui n'en ont pas encore (base d'avant
+    2026.12.050, ancienne sauvegarde) : dernière capture exploitable, dernier
+    import d'opérations ou dernière modification de projet."""
+    rows = conn.execute(
+        "SELECT owner, platform FROM cf_platforms WHERE COALESCE(data_at,'')=''"
+        + (" AND owner=?" if owner else ""), (owner,) if owner else ()).fetchall()
+    for own, plat in [(r[0], r[1]) for r in rows]:
+        found = [r[0] for r in conn.execute(
+            "SELECT MAX(created_at) FROM cf_operations WHERE owner=? AND platform=?"
+            " UNION ALL"
+            " SELECT MAX(updated_at) FROM cf_projects WHERE owner=? AND platform=?",
+            (own, plat, own, plat)) if r[0]]
+        # une page sans aucun projet suivi (connexion, accueil) ne compte pas
+        names = {_norm_scrape(r[0]) for r in conn.execute(
+            "SELECT name FROM cf_projects WHERE owner=? AND platform=?", (own, plat))}
+        for ts, body in conn.execute(
+                "SELECT ts, body FROM cf_captures WHERE owner=? AND platform=?", (own, plat)):
+            try:
+                dom = json.loads(body)["_dom"]
+                cards = [*(dom.get("cards") or []), *(dom.get("lpb_cards") or [])]
+                known = any(_norm_scrape(c.get("name") or "") in names for c in cards)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                continue
+            if known:
+                found.append(_iso_utc(ts))
+        if found:
+            conn.execute(
+                "UPDATE cf_platforms SET data_at=? WHERE owner=? AND platform=?",
+                (max(found), own, plat))
+
+
 def refresh_integration(conn, owner: str, today: date | None = None) -> None:
     """Matérialise l'état du module dans des comptes-auto de classe crowdfunding
     (un par plateforme) : valeur actuelle + série fin-de-mois + dépôt initial
@@ -1688,6 +1757,7 @@ def refresh_integration(conn, owner: str, today: date | None = None) -> None:
                 "INSERT INTO valuations (account_id, val_date, value, source, note)"
                 " VALUES (?,?,?, 'cf', 'module crowdfunding')",
                 (aid, d_iso, v))
+    backfill_data_at(conn, owner)
 
 
 def remove_platform(conn, owner: str, platform: str) -> None:
@@ -1733,11 +1803,12 @@ def do_cf_import(conn, owner: str, body: dict) -> str | None:
         for r in body.get("platforms") or []:
             conn.execute(
                 """INSERT OR REPLACE INTO cf_platforms
-                   (owner, platform, account_id, balance, deposited, invested_value, updated_at)
-                   VALUES (?,?,?,?,?,?,?)""",
+                   (owner, platform, account_id, balance, deposited, invested_value,
+                    updated_at, data_at)
+                   VALUES (?,?,?,?,?,?,?,?)""",
                 (owner, r.get("platform", ""), r.get("account_id"), r.get("balance") or 0,
                  r.get("deposited") or 0, r.get("invested_value") or 0,
-                 r.get("updated_at") or now_iso()))
+                 r.get("updated_at") or now_iso(), r.get("data_at") or ""))
         for r in body["projects"]:
             conn.execute(
                 """INSERT OR REPLACE INTO cf_projects

@@ -14,7 +14,7 @@ native / rate).
 """
 
 import sqlite3
-from datetime import date
+from datetime import date, datetime
 
 from src import fx
 
@@ -54,6 +54,20 @@ def _module_fed(conn, aid: int) -> bool:
         except sqlite3.OperationalError:   # table absente (base ancienne)
             pass
     return False
+
+
+def _cf_data_date(conn, aid: int) -> date | None:
+    """Date locale des dernières données reçues (capture, import ou saisie) si le
+    compte est une plateforme crowdfunding, None sinon. Sa valorisation, elle,
+    est toujours datée du dernier recalcul, commun à toutes les plateformes."""
+    try:
+        r = conn.execute(
+            "SELECT data_at FROM cf_platforms WHERE account_id=?", (aid,)).fetchone()
+        if r is None or not r["data_at"]:
+            return None
+        return datetime.fromisoformat(r["data_at"]).astimezone().date()
+    except (sqlite3.OperationalError, ValueError):   # base ancienne, date illisible
+        return None
 
 
 def data_health(conn, owners: list[str], today: date | None = None) -> dict:
@@ -118,10 +132,15 @@ def data_health(conn, owners: list[str], today: date | None = None) -> dict:
         last_d = _parse_date(vals[0]["val_date"]) if vals else None
         last_source = vals[0]["source"] if vals else None
         value = vals[0]["value"] if vals else None
+        cf_d = _cf_data_date(conn, aid) if vals else None
+        if cf_d:
+            last_d = cf_d
         days = (today - last_d).days if last_d else None
 
         origin = "auto" if (mode == "auto" or last_source in AUTO_SOURCES) else "manual"
-        threshold = (STALE_DAYS_AUTO if origin == "auto"
+        # plateforme crowdfunding : calculée par le module, mais ses données ne
+        # bougent que lorsqu'on relance une capture → seuil de la classe
+        threshold = (STALE_DAYS_AUTO if origin == "auto" and not cf_d
                      else STALE_DAYS.get(cls, STALE_DEFAULT))
 
         # Valeur en EUR : EUR → value ; sinon value / rate (None si pas de taux).
