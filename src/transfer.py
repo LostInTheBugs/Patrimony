@@ -111,6 +111,21 @@ def _cw_payload(conn, username: str) -> dict:
     return crypto.export_payload(conn, username)
 
 
+def _insert(conn, table: str, rows, owner: str | None = None) -> None:
+    """Insère toutes les colonnes de `rows` que la table connaît : une colonne
+    ajoutée plus tard est restaurée sans toucher à ce code. Une colonne absente
+    du fichier prend sa valeur par défaut."""
+    info = {r[1]: r for r in conn.execute(f"PRAGMA table_info({table})")}
+    for row in rows or []:
+        if owner is not None:
+            row = {**row, "owner": owner}
+        # NULL dans une colonne NOT NULL à valeur par défaut : la valeur par défaut
+        cols = [c for c, r in info.items()
+                if c in row and not (row[c] is None and r[3] and r[4] is not None)]
+        conn.execute(f"INSERT INTO {table} ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+                     [row[c] for c in cols])
+
+
 def do_import(conn, username: str, body: dict) -> str | None:
     """Remplace les données du propriétaire par le payload. Retourne une
     erreur lisible ou None. Transactions + règles incluses (v2026.09.019) ;
@@ -136,48 +151,9 @@ def do_import(conn, username: str, body: dict) -> str | None:
         conn.execute("DELETE FROM anomaly_ignores WHERE owner=?", (username,))
         conn.execute("DELETE FROM alert_state WHERE owner=?", (username,))
         conn.execute("DELETE FROM accounts WHERE owner=?", (username,))  # cascade enfants
-        for a in body["accounts"]:
-            conn.execute(
-                "INSERT INTO accounts (id, owner, name, asset_class, institution, currency, valuation_mode,"
-                " cost_basis, fees_pct, fund_fees_pct, fixed_fees, wrapper, tax_country, loan_principal, loan_rate, loan_monthly, open_date, close_date, notes, active, created_at, updated_at)"
-                " VALUES (:id,:owner,:name,:asset_class,:institution,:currency,:valuation_mode,:cost_basis,"
-                " :fees_pct,:fund_fees_pct,:fixed_fees,:wrapper,:tax_country,:loan_principal,:loan_rate,:loan_monthly,:open_date,:close_date,:notes,:active,:created_at,:updated_at)",
-                {**a, "owner": username, "fees_pct": a.get("fees_pct"),
-                 "fund_fees_pct": a.get("fund_fees_pct"), "fixed_fees": a.get("fixed_fees"), "wrapper": a.get("wrapper"),
-                 "tax_country": a.get("tax_country") or "",
-                 "loan_principal": a.get("loan_principal", 0), "loan_rate": a.get("loan_rate", 0),
-                 "loan_monthly": a.get("loan_monthly", 0)},
-            )
-        for v in body["valuations"]:
-            conn.execute(
-                "INSERT INTO valuations (id, account_id, val_date, value, source, note)"
-                " VALUES (:id,:account_id,:val_date,:value,:source,:note)",
-                v,
-            )
-        for t in body.get("transactions") or []:
-            conn.execute(
-                "INSERT INTO transactions (id, account_id, op_date, kind, amount, note, source_id, created_at)"
-                " VALUES (:id,:account_id,:op_date,:kind,:amount,:note,:source_id,:created_at)",
-                t,
-            )
-        for ir in body.get("income_rules") or []:
-            conn.execute(
-                "INSERT INTO income_rules (id, account_id, label, amount, freq, months_int, next_date, active, kind)"
-                " VALUES (:id,:account_id,:label,:amount,:freq,:months_int,:next_date,:active,:kind)",
-                {**ir, "kind": ir.get("kind") or "income"},
-            )
-        for p in body.get("positions") or []:
-            conn.execute(
-                "INSERT INTO positions (id, account_id, symbol, label, quantity, pru, active, created_at, updated_at)"
-                " VALUES (:id,:account_id,:symbol,:label,:quantity,:pru,:active,:created_at,:updated_at)",
-                p,
-            )
-        for d in body.get("dividend_events") or []:
-            conn.execute(
-                "INSERT INTO dividend_events (id, position_id, ex_date, per_share, note, created_at)"
-                " VALUES (:id,:position_id,:ex_date,:per_share,:note,:created_at)",
-                d,
-            )
+        _insert(conn, "accounts", body["accounts"], username)
+        for table in ("valuations", "transactions", "income_rules", "positions", "dividend_events"):
+            _insert(conn, table, body.get(table))
         conn.execute("DELETE FROM settings WHERE member=?", (username,))
         for s in body.get("settings") or []:
             conn.execute(
@@ -203,65 +179,15 @@ def do_import(conn, username: str, body: dict) -> str | None:
             crypto.refresh_integration(conn, username)
         # module Crédits (v2026.09.056) : lignes restaurées APRÈS les comptes
         # (FK account_id) — les sauvegardes anciennes n'ont pas la section
-        for ln in body.get("loans") or []:
-            conn.execute(
-                "INSERT INTO loans (id, owner, name, loan_type, lender, currency,"
-                " principal_initial, principal_remaining, rate_annual,"
-                " monthly_payment, insurance_monthly, start_date, account_id,"
-                " notes, active, created_at, updated_at)"
-                " VALUES (:id,:owner,:name,:loan_type,:lender,:currency,"
-                " :principal_initial,:principal_remaining,:rate_annual,"
-                " :monthly_payment,:insurance_monthly,:start_date,:account_id,"
-                " :notes,:active,:created_at,:updated_at)",
-                {**ln, "owner": username},
-            )
+        _insert(conn, "loans", body.get("loans"), username)
         # module Locations & TCO (v2026.09.058) : restauré APRÈS comptes,
         # transactions et crédits (FK) — les sauvegardes anciennes n'ont pas
         # la section « estate »
         est = body.get("estate") or {}
-        if est:
-            for c in est.get("loc_contracts") or []:
-                conn.execute(
-                    "INSERT INTO loc_contracts (id, owner, account_id, tenant,"
-                    " rent_monthly, deposit, start_date, end_date, active, notes)"
-                    " VALUES (:id,:owner,:account_id,:tenant,:rent_monthly,:deposit,"
-                    " :start_date,:end_date,:active,:notes)",
-                    {**c, "owner": username},
-                )
-            for p in est.get("loc_payments") or []:
-                conn.execute(
-                    "INSERT INTO loc_payments (id, owner, contract_id, op_date,"
-                    " amount, month, transaction_id, notes)"
-                    " VALUES (:id,:owner,:contract_id,:op_date,:amount,:month,"
-                    " :transaction_id,:notes)",
-                    {**p, "owner": username},
-                )
-            for it in est.get("tco_items") or []:
-                conn.execute(
-                    "INSERT INTO tco_items (id, owner, kind, label, account_id,"
-                    " loan_id, purchase_date, purchase_price, active, notes)"
-                    " VALUES (:id,:owner,:kind,:label,:account_id,:loan_id,"
-                    " :purchase_date,:purchase_price,:active,:notes)",
-                    {**it, "owner": username},
-                )
-            for im in est.get("tco_imputations") or []:
-                conn.execute(
-                    "INSERT INTO tco_imputations (transaction_id, owner, item_id,"
-                    " category) VALUES (:transaction_id,:owner,:item_id,:category)",
-                    {**im, "owner": username},
-                )
-        # module Objectifs (v2026.12.008) : restaurés APRÈS les comptes avec
-        # ids explicites — les sauvegardes anciennes n'ont pas la section « goals »
-        for g in body.get("goals") or []:
-            conn.execute(
-                "INSERT INTO goals (id, owner, name, kind, target_amount, target_date,"
-                " scope, classes, account_ids, include_debts, family, monthly_contribution,"
-                " return_pct, notes, active, created_at, updated_at)"
-                " VALUES (:id,:owner,:name,:kind,:target_amount,:target_date,:scope,"
-                ":classes,:account_ids,:include_debts,:family,:monthly_contribution,"
-                ":return_pct,:notes,:active,:created_at,:updated_at)",
-                {**g, "owner": username},
-            )
+        for table in ("loc_contracts", "loc_payments", "tco_items", "tco_imputations"):
+            _insert(conn, table, est.get(table), username)
+        # objectifs (2026.12.008) : absents des sauvegardes anciennes
+        _insert(conn, "goals", body.get("goals"), username)
         # simulations d'événements (2026.12.026) : sans lien vers les comptes,
         # ids non conservés — les sauvegardes anciennes n'ont pas la section
         for sc in body.get("event_scenarios") or []:

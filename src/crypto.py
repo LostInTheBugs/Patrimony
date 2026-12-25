@@ -1970,14 +1970,14 @@ def do_cw_import(conn, owner: str, body: dict) -> str | None:
             conn.execute(
                 "INSERT INTO cw_wallets (id, owner, label, address, chain,"
                 " watch_only, demo, account_id, first_date, last_date,"
-                " last_value_usd, last_cost_usd, last_refresh, status, created_at)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " last_value_usd, last_cost_usd, last_refresh, status, created_at, scan_errors)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (w["id"], owner, w["label"], w["address"], w.get("chain") or "",
                  w.get("watch_only", 1), w.get("demo", 0),
                  w.get("account_id"), w.get("first_date"), w.get("last_date"),
                  w.get("last_value_usd"), w.get("last_cost_usd"),
                  w.get("last_refresh"), w.get("status", "ok"),
-                 w.get("created_at") or now_iso()))
+                 w.get("created_at") or now_iso(), w.get("scan_errors") or ""))
         for t in transfers:
             conn.execute(
                 "INSERT INTO cw_transfers (id, wallet_id, owner, tx_hash,"

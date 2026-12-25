@@ -200,6 +200,19 @@ def test_full_cycle_and_restore_with_passphrase_only(c, srv):
     assert c.get("/api/accounts").status_code == 200      # session en service intacte
 
 
+def test_latest_copy_fetched_and_checked_with_the_typed_passphrase(c, srv):
+    _ready(c, srv)
+    assert "Aucune copie" in c.post("/api/offsite/fetch", json={"passphrase": PHRASE}).json()["detail"]
+    name = c.post("/api/offsite/run").json()["name"]
+    for bad in ("", "mauvaise-phrase-longue"):
+        assert c.post("/api/offsite/fetch", json={"passphrase": bad}).status_code == 400
+    r = c.post("/api/offsite/fetch", json={"passphrase": PHRASE})
+    assert r.status_code == 200, r.text
+    r = r.json()
+    assert r["item"]["kind"] == "import" and r["item"]["name"][9:24] == name[10:25]
+    assert r["copy"] == r["now"] and srv.files() == [name]
+
+
 def test_secrets_never_exposed_and_file_modes(c, srv):
     _ready(c, srv)
     cfg = offsite.load()

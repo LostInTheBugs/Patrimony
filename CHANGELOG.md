@@ -2,6 +2,36 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.051] — 2026-12-26
+
+### Added
+
+- **Restore step by step** (Settings → Data): a guide for going back in time,
+  restoring a file, or starting again on a new machine. It test-restores the
+  copy, compares its contents with the current database, then restores. The
+  previous state is kept and can be put back.
+- **A backup file can be added to the app**: a downloaded `.db`, or an encrypted
+  `.pat.b64` with its passphrase. Until now an encrypted copy could only be
+  opened on the command line.
+- **Every backup is test-restored**, migrations included, before it counts as
+  successful. Settings show what it contains.
+- **Copy to another machine — check with my passphrase**: fetches the latest
+  copy, opens it with the typed passphrase and test-restores it.
+- Settings and README explain what the backups and the remote encryption
+  protect, and what they do not.
+
+### Fixed
+
+- **JSON restore lost some fields**: the fixed exchange rate of an asset, the
+  area and price per m² of a property, and the resale value and date of an item
+  in the cost-of-ownership module. Every exported column is now restored.
+- The plain JSON « Restaurer » button replaced all data without asking first.
+- `RESTAURER.txt`, next to the remote copies: the `pip` command it gave is
+  refused by recent Debian and Ubuntu systems. It now uses a virtual environment
+  and describes the restore from the app first.
+- `scripts/backup.py`: a wrong passphrase printed a Python traceback instead of
+  a readable message.
+
 ## [2026.12.050] — 2026-12-24
 
 ### Fixed

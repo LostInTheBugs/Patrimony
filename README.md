@@ -413,8 +413,22 @@ those taken before each update, and can run, download or **restore** one. Kept:
 the 5 latest, the last of each of the last 14 days and of each of the last 12
 months. Restoring replaces the whole database for every account, after setting the
 current state aside, and logs everyone out. A backup that stops succeeding raises
-an alert. The files are plaintext, like the database, and sit on the same disk:
-they do not protect against losing the machine. `PAT_LOCAL_BACKUP=0` turns it off.
+an alert. Every copy is test-restored on a throwaway duplicate (migrations
+included) before it counts as successful. The files are plaintext, like the
+database, and sit on the same disk: they do not protect against losing the
+machine; back up the whole machine for that (Proxmox Backup Server, for example). `PAT_LOCAL_BACKUP=0` turns it off.
+
+### Restoring step by step
+
+Settings → Data → « Restaurer pas à pas » (admin) covers three situations: going
+back to a copy in the list, restoring a file (a downloaded `.db`, or an encrypted
+`.pat.b64` with its passphrase), and a lost or reinstalled machine. The copy is
+test-restored first and its contents are shown next to the current database.
+Nothing is replaced before the last button; the state before the restore is kept
+and can be put back. A copy from a later version is refused until Patrimony is
+updated. On a new machine: install Patrimony, log in as administrator, open the
+guide and pick the file. After a restore, passwords, members and API tokens are
+those of the date of the copy.
 
 ### Automatic copy to another machine (optional)
 
@@ -432,14 +446,23 @@ counts. Kept: the last copy of each of the last 14 backed-up days and of each of
 the last 12 months. A failure is retried hourly and raises an alert when the last
 good copy is over a day late. Sessions are left out of the copy.
 
-`data/offsite/` holds the SSH key, the derived encryption key and the settings
-(mode 0600). The passphrase itself is never stored: **write it down elsewhere**,
-nothing can be restored without it. The server can delete the copies it sent, so
-this does not protect against someone who takes over the server itself.
+**What the encryption covers.** The copies on the other machine are unreadable
+without the passphrase (only names, dates and sizes show) and a modified copy is
+rejected; the transfer goes over SSH to a server whose fingerprint you approved.
+It does **not** protect the Patrimony machine itself: the database is plaintext
+there, and `data/offsite/` (mode 0600) holds the derived key, which opens the
+copies made with the current passphrase, and the SSH key, which can delete them.
+A backup of the whole machine contains all of this too. The passphrase itself is
+never stored: **write it down elsewhere**. If the machine is lost, nothing can be
+restored without it.
 
-Restore: `python scripts/backup.py decrypt <file>.pat.b64 app.db`, then replace
-`data/app.db` as described above (the steps are also in `RESTAURER.txt`, next to
-the copies). Disabled on the public demo; `PAT_OFFSITE=0` turns it off.
+« Vérifier que je peux restaurer » fetches the latest copy, opens it with the
+passphrase you type and test-restores it.
+
+Restore: use the step-by-step guide above with the `.pat.b64` file, or the command
+line (`python scripts/backup.py decrypt <file>.pat.b64 app.db`, then replace
+`data/app.db`). Both are described in `RESTAURER.txt`, next to the copies.
+Disabled on the public demo; `PAT_OFFSITE=0` turns it off.
 
 ### Encrypted backups (3 layers)
 
@@ -517,7 +540,7 @@ FastAPI docs pages are disabled by design for this private app):
 | `GET/PUT /api/settings` | User settings (tax assumptions…) |
 | `GET /api/export` · `POST /api/import` | JSON backup / restore (accounts, valuations, transactions, income rules, positions, dividends, loans) |
 | `POST /api/export/encrypted` · `POST /api/import/encrypted` | **Encrypted** backup / restore (AES-256-GCM + PBKDF2 envelope, `scripts/backup.py` compatible) |
-| `GET/PUT /api/backups` · `POST /api/backups/run` · `/restore` · `GET /api/backups/file/{name}` (admin, browser session only) | Automatic backups kept on the server |
+| `GET/PUT /api/backups` · `POST /api/backups/run` · `/check` · `/import` · `/restore` · `GET /api/backups/file/{name}` (admin, browser session only) | Automatic backups kept on the server |
 | `GET/PUT/DELETE /api/offsite` · `POST /api/offsite/test` · `/trust` · `/run` (admin) | Automatic encrypted copy to another machine over SFTP |
 | `GET /api/export/csv/{kind}` | CSV export — `accounts`, `transactions`, `valuations`, `rules` (UTF-8, Excel-ready) |
 | `GET /api/audit` (admin) | Audit log: logins, changes, imports, deletions (metadata only, 90-day retention) |

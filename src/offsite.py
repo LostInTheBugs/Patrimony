@@ -65,16 +65,27 @@ Chaque fichier patrimony-<date>-<heure>-<version>.pat.b64 contient la base
 complète. Il faut la phrase de chiffrement choisie dans Patrimony : sans elle,
 ces fichiers sont illisibles.
 
-Restaurer (machine avec Python 3.11 ou plus récent et git) :
+Restaurer dans Patrimony (le plus simple) :
 
-  git clone https://github.com/LostInTheBugs/Patrimony.git
-  cd Patrimony
-  pip install -r requirements.txt
-  python scripts/backup.py decrypt <fichier>.pat.b64 app.db
+  1. Installez Patrimony sur la nouvelle machine, dans la même version ou une
+     plus récente, puis connectez-vous en administrateur.
+  2. Paramètres > Données > « Restaurer pas à pas » > « J'ai un fichier de
+     sauvegarde ».
+  3. Choisissez le fichier .pat.b64 le plus récent et tapez la phrase.
+
+Reconnectez-vous ensuite avec les mots de passe de la date de la copie. Cette
+copie automatique est à configurer de nouveau : sa clé SSH n'est pas dans la base.
+
+Sans passer par l'application (Python 3.11 ou plus récent et git) :
+
+  git clone https://github.com/LostInTheBugs/patrimony.git
+  cd patrimony
+  python3 -m venv venv
+  venv/bin/pip install -r requirements.txt
+  venv/bin/python scripts/backup.py decrypt <fichier>.pat.b64 app.db
 
 Puis arrêter Patrimony, supprimer data/app.db-wal et data/app.db-shm s'ils
 existent, remplacer data/app.db par ce fichier app.db et relancer Patrimony.
-Toutes les sessions sont à rouvrir (mots de passe inchangés).
 """
 
 _RUN_LOCK = threading.Lock()
@@ -437,6 +448,21 @@ def run(db_path: str, now: _dt.datetime | None = None) -> dict:
         return res
     finally:
         _RUN_LOCK.release()
+
+
+def fetch_latest() -> tuple[str, bytes]:
+    """Dernière copie présente sur l'autre machine, telle quelle (chiffrée)."""
+    cfg = load()
+    if not ready(cfg):
+        raise OffsiteError("Destination non configurée ou non approuvée")
+    with _friendly(), _sftp(cfg) as sftp:
+        _enter_folder(sftp, cfg["path"])
+        names = sorted(n for n in sftp.listdir(".") if NAME_RE.match(n))
+        if not names:
+            raise OffsiteError("Aucune copie sur l'autre machine")
+        with sftp.open(names[-1], "rb") as fh:
+            fh.prefetch(fh.stat().st_size)
+            return names[-1], fh.read()
 
 
 def available() -> bool:
