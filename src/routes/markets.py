@@ -240,9 +240,11 @@ def refresh_prices_for(username: str) -> dict:
     conn = db()
     today = date.today().isoformat()
     status = []
+    fx_tried = False
 
     def fetch_sym(symbol: str, asset_class: str) -> tuple[float | None, str | None]:
         """Cours frais → cache prices → EUR. Retourne (prix EUR, erreur)."""
+        nonlocal fx_tried
         conn.commit()  # aucun verrou d'écriture pendant les appels réseau
         q = fetch_quote(symbol, asset_class)
         if not q:
@@ -256,8 +258,11 @@ def refresh_prices_for(username: str) -> dict:
         if ccy_q in ("", "EUR"):
             return q["price"], None
         fxr = fx.lookup(conn, ccy_q, today, None)
-        if fxr is None:
-            try:  # taux manquant : un seul appel BCE, puis échec propre
+        if fx.is_stale(fxr, date.fromisoformat(today)) and not fx_tried:
+            # taux manquant ou périmé (avant 2026.12.051, un vieux taux servait
+            # indéfiniment) : un seul appel BCE, puis dernier taux connu
+            fx_tried = True
+            try:
                 rates = fx.fetch_daily(YAHOO_UA)
                 for cc2, day, rate in rates:
                     if cc2 in FX_SUPPORTED and day <= today:
@@ -268,7 +273,7 @@ def refresh_prices_for(username: str) -> dict:
                 conn.commit()
                 fxr = fx.lookup(conn, ccy_q, today, None)
             except Exception:
-                fxr = None
+                pass
         if fxr is None:
             return None, "taux de change indisponible (BCE)"
         return q["price"] / fxr["rate"], None

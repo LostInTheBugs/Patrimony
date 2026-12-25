@@ -227,6 +227,7 @@ class, multi-year history) is hosted for review:
 | Env var | Default | Description |
 |---|---|---|
 | `PORT` | `8020` | HTTP port |
+| `TZ` | `Europe/Paris` | Time zone that decides the current day, month and tax year (scheduled refreshes and backups always use Paris time) |
 | `ADMIN_USER` | `admin` | Login username (seeded on first boot) |
 | `ADMIN_PASSWORD` | — (LAN) / `change-me` (démo) | Mot de passe admin (obligatoire sur LAN, requis au premier lancement) — le serveur refuse de démarrer avec `change-me` hors démo |
 | `COOKIE_SECURE` | `0` | Set to `1` behind HTTPS (CSRF check then also requires an `https://` Origin) |

@@ -24,6 +24,7 @@ Principes (design claude/design-credits-2026.md, validé Fred 2026-09-09) :
 
 from __future__ import annotations
 
+import calendar
 import math
 import sqlite3
 from datetime import date
@@ -86,7 +87,8 @@ def migrate_legacy(conn: sqlite3.Connection) -> int:
 # ---------------------------------------------------------------- amortissement (formule unique)
 
 def amortize(principal_remaining: float, rate_annual: float,
-             monthly_payment: float, months: int = 480) -> dict | None:
+             monthly_payment: float, months: int = 480,
+             shift: int = 0, today: date | None = None) -> dict | None:
     """Amortissement français depuis le restant dû « aujourd'hui ».
 
     Portage EXACT de l'ancienne courbe JS v033 (loanCurve) : n = ceil(log(M /
@@ -97,6 +99,7 @@ def amortize(principal_remaining: float, rate_annual: float,
     Sortie : {months_left, rows:[{k, month:'YYYY-MM', interest, principal,
     remaining}], interests_left, next_year_capital, next_year_interests} —
     `rows` plafonné à `months` lignes (détail), les totaux restent exacts.
+    `shift` : voir first_due_shift (0 = 1re échéance le mois prochain).
     """
     if principal_remaining <= 0 or monthly_payment <= 0:
         return None
@@ -113,7 +116,7 @@ def amortize(principal_remaining: float, rate_annual: float,
     rest = principal_remaining
     rows: list[dict] = []
     total_interest = 0.0
-    today = date.today()
+    today = today or date.today()
     ny_cap = 12  # agrégats des 12 prochains mois
     ny_capital = ny_interest = 0.0
     for k in range(1, min(n, _SIM_MAX) + 1):
@@ -124,8 +127,8 @@ def amortize(principal_remaining: float, rate_annual: float,
         rest -= am
         total_interest += it
         y, m = today.year, today.month
-        y += (m - 1 + k) // 12
-        mo = (m - 1 + k) % 12 + 1
+        y += (m - 1 + k + shift) // 12
+        mo = (m - 1 + k + shift) % 12 + 1
         row = {"k": k, "month": f"{y:04d}-{mo:02d}",
                "interest": round(it, 2), "principal": round(am, 2),
                "remaining": round(rest, 2)}
@@ -145,14 +148,36 @@ def amortize(principal_remaining: float, rate_annual: float,
     }
 
 
+def _due_date(start: date, k: int) -> date:
+    """k-ième échéance : même jour que start, ramené au dernier jour des mois
+    plus courts."""
+    y = start.year + (start.month - 1 + k) // 12
+    m = (start.month - 1 + k) % 12 + 1
+    return date(y, m, min(start.day, calendar.monthrange(y, m)[1]))
+
+
+def first_due_shift(start_date: str | None, today: date) -> int:
+    """Décalage (en mois) de la prochaine échéance par rapport au mois prochain :
+    −1 si celle du mois courant n'est pas encore passée, 0 si elle l'est (déjà
+    dans le restant dû déclaré) ou sans date de départ, > 0 si la première
+    échéance du crédit est plus lointaine."""
+    try:
+        start = date.fromisoformat((start_date or "")[:10])
+    except ValueError:
+        return 0
+    k = max(1, (today.year - start.year) * 12 + today.month - start.month)
+    due = _due_date(start, k)
+    if due <= today:
+        due = _due_date(start, k + 1)
+    return (due.year - today.year) * 12 + due.month - today.month - 1
+
+
 def _months_anniversaries(start: date, asof: date) -> int:
     """Nombre d'échéances mensuelles échues depuis start (1re échéance à
-    start + 1 mois) jusqu'à asof inclus."""
+    start + 1 mois, le même jour) jusqu'à asof inclus."""
     k = 1
     while True:
-        y = start.year + (start.month - 1 + k) // 12
-        m = (start.month - 1 + k) % 12 + 1
-        if date(y, m, 1) > asof:
+        if _due_date(start, k) > asof:
             return k - 1
         k += 1
 
@@ -232,11 +257,10 @@ def paid_breakdown(conn: sqlite3.Connection, loan_id: int,
     paid_cap = paid_int = paid_ins = 0.0
     mp = 0
     for k in range(1, min(n, _SIM_MAX) + 1):
-        y = start.year + (start.month - 1 + k) // 12
-        mo = (start.month - 1 + k) % 12 + 1
-        ym = date(y, mo, 1)
-        if ym > asof:
+        due = _due_date(start, k)
+        if due > asof:
             break  # échéances futures : ni ventilées ni comptées
+        y = due.year
         it = rest * r
         am = M - it
         if am >= rest:
