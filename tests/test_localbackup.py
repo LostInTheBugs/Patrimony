@@ -1,5 +1,6 @@
 """Sauvegardes automatiques gardées sur le serveur (src/localbackup.py) :
 copie, restauration, rotation, calendrier, alerte, droits, noms de fichiers."""
+import base64
 import os
 import sqlite3
 import tempfile
@@ -17,6 +18,7 @@ from fastapi.testclient import TestClient
 
 import src.app as app
 from src import config, localbackup, vault
+from src.backup_crypto import encrypt_bytes
 
 TZ = ZoneInfo("Europe/Paris")
 DAY = datetime(2026, 12, 23, 3, 1, tzinfo=TZ)
@@ -146,7 +148,8 @@ def test_admin_browser_session_only_and_validation(c, monkeypatch):
     c.post("/api/family", json={"username": "membre-loc", "password": "member-pass-2026", "mode": "standard"})
     m = _login("membre-loc", "member-pass-2026")
     assert m.get("/api/backups").status_code == 403
-    assert m.post("/api/backups/restore", json={"name": "x"}).status_code == 403
+    for path in ("restore", "check", "import"):
+        assert m.post("/api/backups/" + path, json={"name": "x"}).status_code == 403
     assert TestClient(app.app).get("/api/backups").status_code == 401
     r = c.post("/api/tokens", json={"name": "t", "scope": "full"})
     assert r.status_code == 200, r.text
@@ -155,3 +158,99 @@ def test_admin_browser_session_only_and_validation(c, monkeypatch):
     c.delete(f"/api/tokens/{r.json()['id']}")
     monkeypatch.setattr(config, "SEED_DEMO", True)
     assert c.post("/api/backups/run").status_code == 409
+
+
+def _import(c, filename, data, phrase=""):
+    return c.post("/api/backups/import", json={
+        "filename": filename, "data": base64.b64encode(data).decode(), "passphrase": phrase})
+
+
+def _leftovers():
+    return [p.name for p in localbackup._auto_dir().iterdir() if p.name.startswith(".") or p.name.endswith(".part")]
+
+
+def test_check_counts_the_copy_without_touching_anything(c):
+    c.post("/api/accounts", json={"name": "Un", "asset_class": "epargne"})
+    st = c.post("/api/backups/run").json()
+    conn = sqlite3.connect(config.DB_PATH)
+    n = conn.execute("SELECT COUNT(*) FROM accounts").fetchone()[0]      # tous les membres
+    conn.close()
+    assert st["checked"]["accounts"] == n >= 1 and st["checked"]["members"][0] == "admin"
+    c.post("/api/accounts", json={"name": "Deux", "asset_class": "epargne"})
+    name = st["items"][0]["name"]
+    raw = (localbackup._auto_dir() / name).read_bytes()
+    r = c.post("/api/backups/check", json={"name": name}).json()
+    assert (r["copy"]["accounts"], r["now"]["accounts"], r["newer"]) == (n, n + 1, False)
+    assert r["item"]["name"] == name
+    assert (localbackup._auto_dir() / name).read_bytes() == raw and _leftovers() == []
+    assert c.get("/api/accounts").status_code == 200
+    assert c.post("/api/backups/check", json={"name": "../app.db"}).status_code == 400
+
+
+def test_downloaded_or_encrypted_file_can_be_added_and_restored(c):
+    c.post("/api/accounts", json={"name": "Dans la copie", "asset_class": "epargne"})
+    name = c.post("/api/backups/run").json()["items"][0]["name"]
+    data = c.get("/api/backups/file/" + name).content
+    c.post("/api/accounts", json={"name": "Après la copie", "asset_class": "epargne"})
+    # renommé par le navigateur : date et version d'origine retrouvées
+    r = _import(c, name.replace(".db", " (1).db"), data)
+    assert r.status_code == 200, r.text
+    it = r.json()["item"]
+    assert it["kind"] == "import" and it["name"] == name.replace("patrimony-", "importee-")
+    enc = encrypt_bytes(data, "phrase de test très longue").encode("ascii")
+    fn = "patrimony-20261220-030000-2026.12.030.pat.b64"
+    assert "phrase" in _import(c, fn, enc).json()["detail"]
+    assert "Mot de passe invalide" in _import(c, fn, enc, "mauvaise phrase").json()["detail"]
+    r = _import(c, fn, enc, "phrase de test très longue")
+    assert r.status_code == 200, r.text
+    it = r.json()["item"]
+    assert it["version"] == "2026.12.030" and it["at"].startswith("2026-12-20T03:00")
+    assert c.post("/api/backups/restore", json={"name": it["name"]}).status_code == 200
+    names = _names(_login())
+    assert "Dans la copie" in names and "Après la copie" not in names
+
+
+def test_foreign_files_are_refused_and_not_kept(c, tmp_path):
+    other = tmp_path / "autre.db"
+    db = sqlite3.connect(other)
+    db.execute("CREATE TABLE t(x)")
+    db.commit()
+    db.close()
+    trig = tmp_path / "piege.db"
+    src, dst = sqlite3.connect(config.DB_PATH), sqlite3.connect(trig)
+    src.backup(dst)
+    dst.execute("CREATE TRIGGER z AFTER DELETE ON sessions BEGIN DELETE FROM users; END")
+    dst.commit()
+    dst.close()
+    src.close()
+    export = c.post("/api/export/encrypted", json={"password": "phrase export 2026"}).json()["payload"].encode()
+    for data, phrase, msg in (
+        (other.read_bytes(), "", "illisible"), (trig.read_bytes(), "", "illisible"),
+        (b"SQLite format 3\x00" + b"x" * 5000, "", "illisible"), (b"\xff\xfe", "p", "pas une sauvegarde"),
+        (b"bonjour", "p", "illisible"), (b"", "", "manquant"),
+        (c.get("/api/export").content, "", "un seul compte"), (export, "phrase export 2026", "un seul compte"),
+    ):
+        r = _import(c, "x.db", data, phrase)
+        assert r.status_code == 400 and msg in r.json()["detail"], (data[:20], r.text)
+    assert localbackup.listing() == [] and _leftovers() == []
+
+
+def test_copy_from_a_newer_version_waits_for_the_update(c):
+    name = c.post("/api/backups/run").json()["items"][0]["name"]
+    data = (localbackup._auto_dir() / name).read_bytes()
+    r = _import(c, "patrimony-20991231-030000-2099.12.001.db", data).json()
+    assert r["newer"] is True
+    r = c.post("/api/backups/restore", json={"name": r["item"]["name"]})
+    assert r.status_code == 400 and "plus récente" in r.json()["detail"]
+    assert c.get("/api/accounts").status_code == 200
+
+
+def test_added_files_rotate_by_date_added(c):
+    name = c.post("/api/backups/run").json()["items"][0]["name"]
+    data = (localbackup._auto_dir() / name).read_bytes()
+    for i, day in enumerate(("20261204", "20261203", "20261202", "20261201")):
+        n = localbackup.import_file(f"patrimony-{day}-030000-2026.12.030.db", data)
+        os.utime(localbackup._auto_dir() / n, (1000 + i, 1000 + i))
+    localbackup._rotate()
+    left = [x["at"][:10] for x in localbackup.listing() if x["kind"] == "import"]
+    assert left == ["2026-12-03", "2026-12-02", "2026-12-01"]      # la première ajoutée part
