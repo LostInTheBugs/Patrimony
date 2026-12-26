@@ -7,6 +7,7 @@ from starlette.concurrency import run_in_threadpool
 from src import crypto, vault
 from src.db import _CTX, db, db_main
 from src.errors import VaultLocked
+from src.routes.family import _latest_valuations
 from src.security import _audit, _need, _visible_owners
 
 
@@ -240,7 +241,15 @@ async def cw_overview(request: Request, family: int = 0, member: str = ""):
     conn = db()
     try:
         owners = _visible_owners(conn, u, bool(family), member or None)
-        return crypto.overview_rows(conn, owners)
+        out = crypto.overview_rows(conn, owners)
+        # montant en euros compté au Tableau de bord pour ces wallets (la page
+        # est en dollars) : même chiffre, sans refaire la conversion
+        latest = _latest_valuations(conn)
+        aids = {w["account_id"] for w in out["wallets"] if w.get("account_id")}
+        vals = [latest[a] for a in aids if a in latest]
+        out["dashboard_eur"] = round(sum(v["value"] for v in vals), 2) if vals else None
+        out["dashboard_date"] = min(v["date"] for v in vals)[:10] if vals else None
+        return out
     finally:
         conn.close()
 

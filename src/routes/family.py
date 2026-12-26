@@ -1,11 +1,12 @@
 """family — routes extraites de src/app.py a l'identique (etape 8, refactor P3e). Decorateurs @app -> @router ; corps inchanges. Helpers deplaces avec elles : _latest_valuations, _member_totals, _txn_summary."""
 
 import sqlite3
+from datetime import date
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from src import vault
+from src import fx, vault
 from src.config import MIN_PASSWORD_LEN, USERNAME_RE
 from src.db import db
 from src.models import FamilyIn, FamilyPwdIn
@@ -38,16 +39,21 @@ def _purge_member(conn: sqlite3.Connection, uname: str) -> None:
 
 def _member_totals(conn: sqlite3.Connection, username: str) -> dict:
     """Total valeur + coût d'un membre (standard uniquement — jamais appelé pour protected)."""
-    rows = conn.execute("SELECT id, cost_basis FROM accounts WHERE owner=? AND active=1", (username,)).fetchall()
+    rows = conn.execute(
+        "SELECT id, cost_basis, currency, fx_override, open_date, close_date"
+        " FROM accounts WHERE owner=? AND active=1", (username,)).fetchall()
+    today = date.today().isoformat()
     latest = _latest_valuations(conn)
     txns = _txn_summary(conn)
     value = cost = 0.0
     for r in rows:
         l = latest.get(r["id"])
-        if l:
-            value += l["value"]
+        fxr = fx.lookup(conn, r["currency"] or "EUR", today, r["fx_override"])
+        if l is None or fxr is None or not fx.is_open(r, today):
+            continue                       # mêmes comptes que /api/summary
+        value += l["value"] / fxr["rate"]
         t = txns.get(r["id"])
-        cost += (t["cost"] if t else (r["cost_basis"] or 0.0))
+        cost += (t["cost"] if t else (r["cost_basis"] or 0.0)) / fxr["rate"]
     return {"total_value": round(value, 2), "total_cost": round(cost, 2)}
 
 
@@ -164,12 +170,16 @@ async def family_delete(username: str, request: Request):
     return {"ok": True}
 
 
-def _latest_valuations(conn: sqlite3.Connection) -> dict[int, dict]:
+def _latest_valuations(conn: sqlite3.Connection, today: str | None = None) -> dict[int, dict]:
+    """Dernière valorisation ≤ aujourd'hui de chaque compte : une date future
+    (signalée par la page Fiabilité) n'est pas une valeur actuelle."""
+    today = today or date.today().isoformat()
     rows = conn.execute(
         "SELECT account_id, val_date, value, source FROM valuations v1 WHERE val_date ="
-        " (SELECT MAX(val_date) FROM valuations v2 WHERE v2.account_id = v1.account_id)"
+        " (SELECT MAX(val_date) FROM valuations v2 WHERE v2.account_id = v1.account_id"
+        "  AND substr(v2.val_date,1,10) <= ?)"
         " AND id = (SELECT MAX(id) FROM valuations v3 WHERE v3.account_id = v1.account_id"
-        " AND v3.val_date = v1.val_date)"
+        " AND v3.val_date = v1.val_date)", (today,)
     ).fetchall()
     return {r["account_id"]: {"date": r["val_date"], "value": r["value"], "source": r["source"]} for r in rows}
 

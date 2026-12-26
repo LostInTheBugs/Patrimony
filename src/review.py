@@ -254,13 +254,30 @@ def monthly_review(conn, owners: list[str], ym: str, today: date | None = None) 
     # --- dettes : courbe théorique du restant dû (devise native → EUR)
     curve = loans.plan_curve(conn, owners)
     labels = curve["labels"]
+    # crédit sans échéancier calculable (départ, montant initial ou mensualité
+    # manquants) : restant dû DÉCLARÉ, constant. L'ignorer gonflait le net.
+    planned = {s["id"] for s in curve["series"]}
+    series = [{**s, "declared_only": False} for s in curve["series"]]
+    for ln in conn.execute(
+            "SELECT id, name, loan_type, currency, principal_remaining, start_date"
+            f" FROM loans WHERE active=1 AND owner IN ({ph}) ORDER BY id", owners):
+        if ln["id"] in planned or (ln["principal_remaining"] or 0) <= 0:
+            continue
+        start = (ln["start_date"] or "")[:7]
+        series.append({
+            "id": ln["id"], "name": ln["name"], "currency": ln["currency"] or "EUR",
+            "loan_type": ln["loan_type"] if ln["loan_type"] in loans.LOAN_TYPES else "conso",
+            "declared_only": True,
+            "rest": {k: ln["principal_remaining"] if start <= k else 0.0
+                     for k in (prev_ym, ym, year_ago_ym)}})
     ix = {k: (labels.index(k) if k in labels else None)
           for k in (prev_ym, ym, year_ago_ym)}
-    for s in curve["series"]:
+    for s in series:
         ccy = s["currency"]
-        rest0 = s["values"][ix[prev_ym]] if ix[prev_ym] is not None else 0.0
-        rest1 = s["values"][ix[ym]] if ix[ym] is not None else 0.0
-        resty = s["values"][ix[year_ago_ym]] if ix[year_ago_ym] is not None else 0.0
+        rest0, rest1, resty = (
+            s["rest"][k] if s["declared_only"]
+            else (s["values"][ix[k]] if ix[k] is not None else 0.0)
+            for k in (prev_ym, ym, year_ago_ym))
         if ccy == "EUR":
             e0, e1, ey = rest0, rest1, resty
         else:
@@ -281,7 +298,7 @@ def monthly_review(conn, owners: list[str], ym: str, today: date | None = None) 
             loans_out.append({"id": s["id"], "name": s["name"],
                               "loan_type": s["loan_type"], "ccy": ccy,
                               "rest0": _r2(e0), "rest1": _r2(e1),
-                              "effect": _r2(effect)})
+                              "effect": _r2(effect), "declared_only": s["declared_only"]})
 
     net_end = assets_end - debts_end
     net_prev = assets_prev - debts_prev

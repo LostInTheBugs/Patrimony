@@ -10,6 +10,7 @@ from datetime import date
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from src.db import db
+from src.reliability import debt_gap
 from src.review import monthly_review
 from src.security import _need, _visible_owners
 
@@ -42,6 +43,9 @@ async def review(request: Request, ym: str = "", family: int = 0, member: str = 
     conn = db()
     try:
         owners = _visible_owners(conn, u, bool(family), member or None)
-        return monthly_review(conn, owners, ym, today=today)
+        rv = monthly_review(conn, owners, ym, today=today)
+        if rv["partial"]:   # mois en cours : écart de dettes avec le Tableau de bord
+            rv["debt_gap"] = debt_gap(conn, owners, rv, today)
+        return rv
     finally:
         conn.close()

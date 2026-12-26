@@ -101,8 +101,10 @@ def test_summary_latest_valuation_classes_gains(admin_c):
     s = c.get("/api/summary").json()
     assert s["total_value"] == round(1625 + 520 + 700, 2) == 2845.0
     assert s["total_cost"] == round(1000 + 500, 2) == 1500.0
-    assert s["gain"] == 1345.0
-    assert s["gain_pct"] == round(1345 / 1500 * 100, 2) == 89.67
+    # gain = somme des gains connus : la crypto sans coût n'est pas un gain de 700
+    assert s["gain"] == 645.0
+    assert s["gain_pct"] == round(645 / 1500 * 100, 2) == 43.0
+    assert s["gain_excluded"] == {"n": 1, "value": 700.0}
     assert s["asof"] == "2026-04-01"  # date max des valorisations retenues
     assert s["nb_accounts"] == 3  # a3 sans valeur et a4 inactif exclus
 

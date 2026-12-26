@@ -2,6 +2,43 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.053] — 2026-12-26
+
+### Added
+
+- **Source and date of the figures on every page**: a line under the title says
+  where the values come from (manual entry, market prices, wallet scan,
+  platform data), how old they are and how many accounts need checking. It
+  links to Reliability, which computes it.
+- **Reliability**: the origin column names the real source. Two new panels
+  explain why two pages show different figures (net worth and debts,
+  crowdfunding gain, crypto in dollars) and list the estimated figures with
+  their limits (arbitrary crowdfunding loss rates, tax rules not final,
+  property values, crypto cost, simulations). Exposed via
+  `GET /api/reliability?details=1`.
+- **Annual PDF report**: new section "Origine et fiabilité des chiffres" with
+  freshness by class, accounts to check, debt gap with the dashboard, and
+  estimates with their limits.
+
+### Fixed
+
+- **One exchange-rate rule for current values**: the dashboard, accounts,
+  goals, fees, allocation, stress tests and cash balance used the rate of the
+  valuation day, while the evolution charts, monthly review and annual report
+  used the latest one. All now use the latest known rate.
+- **Same accounts in every total**: closed or not yet opened accounts and
+  future-dated values were counted on some pages only.
+- **Net gain**: an asset with no known cost was counted as 100 % gain. It is
+  now left out, and the card says so. The index comparison follows the same
+  rule and no longer fails when the first deposit is very recent.
+- **Monthly review and annual report**: a loan with no computable schedule was
+  ignored, which overstated net worth. It now counts at its declared balance.
+  When the schedule and the declared balance differ, the gap is shown.
+- **Family**: a member's total added foreign currencies without converting.
+- **Income & expenses**: the starting cash balance ignored currencies and could
+  pick an older value.
+- Charts of assets were titled "net worth" although loans are not deducted.
+
 ## [2026.12.051] — 2026-12-26
 
 ### Fixed

@@ -20,9 +20,13 @@ async def summary(request: Request, family: int = 0, member: str = ""):
     wc, args = _owner_clause(owners)
     latest = _latest_valuations(conn)
     txns = _txn_summary(conn)
+    today = date.today().isoformat()
     rows = conn.execute(f"SELECT * FROM accounts WHERE active=1 AND {wc}", args).fetchall()
-    by_class = {k: {"key": k, "value": 0.0, "cost": 0.0, "count": 0} for k in CLASS_KEYS}
+    by_class = {k: {"key": k, "value": 0.0, "cost": 0.0, "count": 0, "gain": None}
+                for k in CLASS_KEYS}
     total_value = total_cost = 0.0
+    total_gain = None
+    no_cost = {"n": 0, "value": 0.0}   # sans coût connu : hors gain (pas un gain de 100 %)
     total_debt = 0.0
     asof = None
     fx_missing: list[str] = []
@@ -30,13 +34,14 @@ async def summary(request: Request, family: int = 0, member: str = ""):
     fx_applied = False
     for r in rows:
         lv = latest.get(r["id"])
-        if lv is None:
+        if lv is None or not fx.is_open(r, today):
             continue
         t = txns.get(r["id"])
         cost = t["cost"] if t else (r["cost_basis"] or 0.0)
         ccy = r["currency"] or "EUR"
-        # conversion EUR : valeur et coût au taux du jour de la valorisation
-        fxr = fx.lookup(conn, ccy, lv["date"], r["fx_override"])
+        # conversion EUR : valeur et coût au dernier taux connu (comme l'historique,
+        # le bilan du mois et le rapport annuel)
+        fxr = fx.lookup(conn, ccy, today, r["fx_override"])
         if fxr is None:
             fx_missing.append(r["name"])  # actif non convertible → exclu des totaux EUR
             continue
@@ -48,6 +53,11 @@ async def summary(request: Request, family: int = 0, member: str = ""):
         c["count"] += 1
         if cost_eur:
             c["cost"] += cost_eur
+            c["gain"] = (c["gain"] or 0.0) + value_eur - cost_eur
+            total_gain = (total_gain or 0.0) + value_eur - cost_eur
+        elif value_eur:
+            no_cost["n"] += 1
+            no_cost["value"] += value_eur
         total_value += value_eur
         total_cost += cost_eur
         if fxr.get("date"):
@@ -65,15 +75,15 @@ async def summary(request: Request, family: int = 0, member: str = ""):
         c = by_class[k]
         if c["count"] == 0:
             continue
-        c["gain"] = round(c["value"] - c["cost"], 2) if c["cost"] else None
-        c["gain_pct"] = round((c["value"] - c["cost"]) / c["cost"] * 100, 2) if c["cost"] else None
+        c["gain"] = round(c["gain"], 2) if c["gain"] is not None else None
+        c["gain_pct"] = round(c["gain"] / c["cost"] * 100, 2) if c["cost"] else None
         c["share_pct"] = round(c["value"] / total_value * 100, 1) if total_value else 0
         c["emoji"] = CLASS_META[k]["emoji"]
         c["color"] = CLASS_META[k]["color"]
         classes.append(c)
-    gain = round(total_value - total_cost, 2) if total_cost else None
+    gain = round(total_gain, 2) if total_gain is not None else None
     net_worth = round(total_value - total_debt, 2)
-    fx_asof = max(fx_dates) if fx_dates else None
+    fx_asof = min(fx_dates) if fx_dates else None
     return {
         "total_value": round(total_value, 2),
         "total_debt": round(total_debt, 2),  # passifs (crédits suivis, v2026.09.056)
@@ -85,12 +95,13 @@ async def summary(request: Request, family: int = 0, member: str = ""):
         },
         "net_worth": net_worth,  # patrimoine net = actifs − passifs
         "total_cost": round(total_cost, 2),
-        "gain": gain,
+        "gain": gain,            # somme des gains de « Mes actifs »
+        "gain_excluded": {"n": no_cost["n"], "value": round(no_cost["value"], 2)},
         "gain_pct": round(gain / total_cost * 100, 2) if gain is not None and total_cost else None,
         "asof": asof,
         "classes": classes,
         "nb_accounts": sum(c["count"] for c in by_class.values()),
-        # multi-devises : taux utilisés (date max) et actifs exclus faute de taux
+        # multi-devises : taux utilisés (date du plus ancien) et actifs exclus faute de taux
         "fx_asof": fx_asof,
         "fx_missing": fx_missing,
         "fx_applied": fx_applied,
@@ -161,7 +172,8 @@ async def history(request: Request, months: int = 60, family: int = 0, member: s
     page_values = [] if id_set is not None else None
     while d <= today:
         labels.append(d.strftime("%Y-%m"))
-        end_str = f"{d.strftime('%Y-%m')}-{calendar.monthrange(d.year, d.month)[1]:02d}"
+        # mois en cours : arrêté à aujourd'hui, comme le Tableau de bord
+        end_str = min(_month_end(d.year, d.month), today).isoformat()
         msum = 0.0
         page_sum = 0.0 if id_set is not None else None
         monthly = {k: 0.0 for k in CLASS_KEYS}
@@ -357,18 +369,19 @@ async def cashflow(request: Request, months: int = 12, member: str = ""):
             "SELECT r.* FROM income_rules r JOIN accounts a ON a.id=r.account_id"
             " WHERE r.active=1 AND a.owner=? ORDER BY r.label", (owner,),
         ).fetchall()
-        bal_row = conn.execute(
-            # dernière valeur PAR DATE (jamais par ordre de saisie : une valeur
-            # ancienne ajoutée après coup ne devient pas le solde du jour)
-            "SELECT COALESCE(SUM((SELECT v.value FROM valuations v"
-            "  WHERE v.account_id=a.id AND v.val_date<=?"
-            "  ORDER BY v.val_date DESC, v.id DESC LIMIT 1)), 0)"
-            " FROM accounts a WHERE a.owner=? AND a.asset_class='comptes' AND a.active=1",
-            (date.today().isoformat(), owner),
-        ).fetchone()
+        cash = conn.execute(
+            "SELECT id, currency, fx_override, open_date, close_date FROM accounts"
+            " WHERE owner=? AND asset_class='comptes' AND active=1", (owner,)).fetchall()
+        # même trésorerie de départ que le Tableau de bord et les Flux du foyer
+        today_iso, start = date.today().isoformat(), 0.0
+        latest = _latest_valuations(conn, today_iso)
+        for a in cash:
+            fxr = fx.lookup(conn, a["currency"] or "EUR", today_iso, a["fx_override"])
+            if a["id"] in latest and fxr and fx.is_open(a, today_iso):
+                start += latest[a["id"]]["value"] / fxr["rate"]
     finally:
         conn.close()
-    start = round(bal_row[0] or 0.0, 2)
+    start = round(start, 2)
     today = date.today()
     labels = []
     for k in range(months):

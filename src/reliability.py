@@ -16,14 +16,17 @@ native / rate).
 import sqlite3
 from datetime import date, datetime
 
-from src import fx
+from src import cf_loss, crowdfund, fx
+from src.config import CF_LOSS_DEFAULTS, CF_LOSS_KEYS
+from src.review import monthly_review
+from src.tax.rules import ruleset_or_latest
 
 # Seuil de péremption (jours) de la saisie manuelle, par classe d'actif.
 STALE_DAYS = {"comptes": 45, "epargne": 45, "bourse": 45, "immobilier": 400,
               "crowdfunding": 45, "crypto": 30, "metaux": 120, "divers": 200}
 STALE_DAYS_AUTO = 7          # comptes valuation_mode='auto' ou dernière source cw/cf/auto
 STALE_DEFAULT = 90           # classe inconnue
-FX_STALE_DAYS = 10
+FX_STALE_DAYS = fx.STALE_DAYS
 PRICE_STALE_DAYS = 7
 JUMP_PCT = 50                # écart dernière/avant-dernière valo, en %
 AUTO_SOURCES = {"auto", "cw", "cf"}
@@ -70,7 +73,8 @@ def _cf_data_date(conn, aid: int) -> date | None:
         return None
 
 
-def data_health(conn, owners: list[str], today: date | None = None) -> dict:
+def data_health(conn, owners: list[str], today: date | None = None,
+                asof: bool = False) -> dict:
     """Tableau de fiabilité des comptes actifs de `owners` (SPEC §1).
 
     `today` défaut date.today(). Retourne un dict : `today`, `score`
@@ -78,6 +82,10 @@ def data_health(conn, owners: list[str], today: date | None = None) -> dict:
     connue), `counts`, `by_origin`, `oldest`, `fx` (une entrée par devise
     ≠ EUR sans override — `stale` vrai même sans aucun taux) et `accounts`
     trié par severity desc, puis days desc (None en premier), puis name.
+
+    `asof` : état des données à la date `today` PASSÉE (rapport d'une année
+    close) — valorisations et taux postérieurs ignorés, cours non contrôlés
+    (seul le dernier est conservé).
     """
     today = today or date.today()
     today_iso = today.isoformat()
@@ -87,7 +95,7 @@ def data_health(conn, owners: list[str], today: date | None = None) -> dict:
         ph = ",".join("?" * len(owners))
         rows = conn.execute(
             "SELECT id, name, asset_class, currency, fx_override, valuation_mode,"
-            " symbol, cost_basis, open_date, close_date FROM accounts"
+            " symbol, cost_basis, open_date, close_date, wrapper FROM accounts"
             f" WHERE owner IN ({ph}) AND active=1"
             " AND (close_date IS NULL OR close_date = '' OR close_date >= ?)",
             [*owners, today_iso],
@@ -101,7 +109,8 @@ def data_health(conn, owners: list[str], today: date | None = None) -> dict:
             continue
         if ccy not in fx_info:
             r = conn.execute(
-                "SELECT MAX(rate_date) AS d FROM fx_rates WHERE ccy=?", (ccy,)
+                "SELECT MAX(rate_date) AS d FROM fx_rates WHERE ccy=? AND rate_date<=?",
+                (ccy, today_iso)
             ).fetchone()
             last_fx = _parse_date(r["d"] if r else None)
             days_fx = (today - last_fx).days if last_fx else None
@@ -122,8 +131,9 @@ def data_health(conn, owners: list[str], today: date | None = None) -> dict:
 
         vals = conn.execute(
             "SELECT val_date, value, source FROM valuations"
-            " WHERE account_id=? ORDER BY val_date DESC, id DESC LIMIT 2",
-            (aid,),
+            " WHERE account_id=? AND substr(val_date,1,10) <= ?"
+            " ORDER BY val_date DESC, id DESC LIMIT 2",
+            (aid, today_iso if asof else "9999-12-31"),
         ).fetchall()
         n_vals = conn.execute(
             "SELECT COUNT(*) AS n FROM valuations WHERE account_id=?", (aid,)
@@ -132,7 +142,7 @@ def data_health(conn, owners: list[str], today: date | None = None) -> dict:
         last_d = _parse_date(vals[0]["val_date"]) if vals else None
         last_source = vals[0]["source"] if vals else None
         value = vals[0]["value"] if vals else None
-        cf_d = _cf_data_date(conn, aid) if vals else None
+        cf_d = _cf_data_date(conn, aid) if vals and not asof else None
         if cf_d:
             last_d = cf_d
         days = (today - last_d).days if last_d else None
@@ -192,7 +202,7 @@ def data_health(conn, owners: list[str], today: date | None = None) -> dict:
                 issues.append("auto_empty")        # critique
                 critical = True
         symbols: list[str] = []
-        if origin == "auto":
+        if origin == "auto" and not asof:
             to_check = [symbol] if symbol else []
             for p in conn.execute(
                 "SELECT symbol FROM positions WHERE account_id=? AND active=1"
@@ -230,7 +240,7 @@ def data_health(conn, owners: list[str], today: date | None = None) -> dict:
 
         out.append((_SEVERITY[status], {
             "id": aid, "name": a["name"], "cls": cls, "ccy": ccy,
-            "origin": origin, "mode": mode,
+            "wrapper": a["wrapper"] or "", "origin": origin, "mode": mode,
             "last_date": last_d.isoformat() if last_d else None,
             "last_source": last_source, "days": days, "threshold": threshold,
             "n_vals": n_vals,
@@ -279,3 +289,83 @@ def data_health(conn, owners: list[str], today: date | None = None) -> dict:
         "fx": [fx_info[c] for c in sorted(fx_info)],
         "accounts": accounts_out,
     }
+
+
+def debt_gap(conn, owners: list[str], rv: dict, today: date) -> dict:
+    """Restant dû DÉCLARÉ (Tableau de bord, Crédits) contre restant dû de
+    l'ÉCHÉANCIER (bilan du mois en cours `rv`, rapport annuel), en EUR."""
+    planned = {ln["id"]: ln for ln in rv["loans"]}
+    rows, declared = [], 0.0
+    if owners:
+        ph = ",".join("?" * len(owners))
+        for ln in conn.execute(
+                "SELECT id, name, currency, principal_remaining FROM loans"
+                f" WHERE active=1 AND owner IN ({ph}) ORDER BY name", owners):
+            rate = fx.lookup(conn, ln["currency"] or "EUR", today.isoformat())
+            if rate is None:               # exclu des deux côtés
+                continue
+            rest = float(ln["principal_remaining"] or 0) / rate["rate"]
+            plan = planned.get(ln["id"], {"rest1": 0.0, "declared_only": False})
+            declared += rest
+            rows.append({"name": ln["name"], "declared": round(rest, 2),
+                         "schedule": plan["rest1"], "gap": round(rest - plan["rest1"], 2),
+                         "no_schedule": plan["declared_only"]})
+    return {"declared": round(declared, 2), "schedule": rv["debts"]["end"],
+            "gap": round(declared - rv["debts"]["end"], 2), "loans": rows,
+            "net_dashboard": round(rv["assets"]["end"] - declared, 2)}
+
+
+def cross_check(conn, owners: list[str], today: date | None = None) -> dict:
+    """Chiffres voisins qui diffèrent d'une page à l'autre, avec leur écart :
+    dettes et patrimoine net (`debt_gap`) ; crowdfunding, gain réel (valeur des
+    plateformes − dépôts) contre gain théorique des projets (perçu + intérêts
+    courus − pertes)."""
+    today = today or date.today()
+    rv = monthly_review(conn, owners, today.isoformat()[:7], today=today)
+    debts = debt_gap(conn, owners, rv, today)
+    out = {"debts": debts, "crowdfunding": None,
+           "net": {"dashboard": debts["net_dashboard"], "review": rv["net"]["end"]}}
+    ov = crowdfund.overview_rows(conn, owners) if owners else {"platforms": []}
+    if ov["platforms"] and ov["total"]["gain"] is not None:
+        s = crowdfund.summary_agg(conn, owners)
+        out["crowdfunding"] = {
+            "gain": ov["total"]["gain"], "theoretical": s["net"],
+            "accrued": s["accrued_interest"],
+            "gap": round(s["net"] - ov["total"]["gain"], 2)}
+    return out
+
+
+def estimates(conn, owners: list[str], settings: dict, today: date | None = None) -> list[dict]:
+    """Chiffres de l'application qui sont des ESTIMATIONS pour ces comptes, avec
+    ce qui limite leur portée (codes traduits par l'interface et le PDF)."""
+    today = today or date.today()
+    if not owners:
+        return []
+    settings = {**CF_LOSS_DEFAULTS, **settings}
+    out = []
+    ls = cf_loss.estimate(conn, owners, settings, today=today)
+    if ls["total"]["count"]:
+        out.append({"code": "cf_loss", "amount": ls["total"]["loss"],
+                    "count": ls["total"]["count"], "rates": ls["rates"],
+                    "default_rates": all(float(settings[k]) == float(CF_LOSS_DEFAULTS[k])
+                                         for k in CF_LOSS_KEYS)})
+    ph = ",".join("?" * len(owners))
+    accs = conn.execute(
+        "SELECT asset_class, tax_country, open_date, close_date FROM accounts"
+        f" WHERE active=1 AND owner IN ({ph})", owners).fetchall()
+    accs = [a for a in accs if fx.is_open(a, today.isoformat())]
+    notices: list[str] = []
+    countries = sorted({(a["tax_country"] or "").lower() for a in accs} & {"fr", "lu"})
+    for c in countries:
+        rules, _year, fallback = ruleset_or_latest(c, today.year)
+        notices += [n for n in (rules.get("notice"), rules.get("scale_notice"),
+                                "RULESET_FALLBACK" if fallback else None)
+                    if n and n not in notices]
+    out.append({"code": "tax", "countries": countries, "notices": notices})
+    if any(a["asset_class"] == "immobilier" for a in accs):
+        out.append({"code": "property"})
+    if conn.execute(f"SELECT 1 FROM cw_wallets WHERE owner IN ({ph}) LIMIT 1",
+                    owners).fetchone():
+        out.append({"code": "crypto_cost"})
+    out.append({"code": "projection"})
+    return out

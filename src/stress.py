@@ -5,8 +5,8 @@ Le moteur applique un scénario de choc instantané à la situation actuelle :
 
 - un choc en % par classe d'actifs (bourse −40 %, crypto −70 %, immobilier
   −10 %…), appliqué à la dernière valorisation de chaque compte (mêmes
-  conventions que /api/summary et l'Allocation : valeur EUR au taux du jour
-  de la valorisation, compte sans taux exclu et signalé) ;
+  conventions que /api/summary et l'Allocation : valeur EUR au dernier taux
+  connu, compte sans taux exclu et signalé) ;
 - une hausse des taux en points, répercutée sur les crédits que
   l'utilisateur coche comme « à taux variable » (la table ``loans`` ne
   connaît pas le type de taux) : nouvelle mensualité à durée restante
@@ -125,7 +125,7 @@ def _accounts(conn, owners: list[str], today_iso: str, fx_missing: list) -> list
         last[v["account_id"]] = (v["val_date"][:10], float(v["value"] or 0))
     out = []
     for a in accs:
-        if a["close_date"] and a["close_date"][:10] < today_iso:
+        if not fx.is_open(a, today_iso):
             continue
         lv = last.get(a["id"])
         if lv is None or not lv[1]:
@@ -133,7 +133,7 @@ def _accounts(conn, owners: list[str], today_iso: str, fx_missing: list) -> list
         val = lv[1]
         ccy = a["currency"] or "EUR"
         if ccy != "EUR":
-            f = fx.lookup(conn, ccy, lv[0], a["fx_override"])
+            f = fx.lookup(conn, ccy, today_iso, a["fx_override"])
             if f is None or not f.get("rate"):
                 fx_missing.append(a["name"])
                 continue
