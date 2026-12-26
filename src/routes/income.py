@@ -117,7 +117,7 @@ async def income_calendar(request: Request, months: int = 12, member: str = ""):
     for r in rows:
         step = _freq_months(r["freq"], r["months_int"])
         d = date.fromisoformat(r["next_date"][:10])
-        day0 = min(d.day, 28)
+        day0 = d.day
 
         def _adv(dt: date) -> date:
             y2 = dt.year + (dt.month - 1 + step) // 12

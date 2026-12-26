@@ -2497,6 +2497,9 @@ const monShort = (v, ccy) => DISCRET ? '•••' : fmtShort(v, ccy);
 // mode discret : seuls les montants absolus sont masqués (mon/monShort) ; les % restent visibles
 const pctTxt = p => p==null?'—':(p>=0?'+':'')+p.toLocaleString(locale(),{maximumFractionDigits:2})+' %';
 const shareTxt = (v, total) => total ? (100*v/total).toLocaleString(locale(),{maximumFractionDigits:1})+' %' : '—';
+// Jour local AAAA-MM-JJ (toISOString donne le jour UTC : la veille jusqu'à 1 h ou 2 h)
+const isoDay = (plus) => { const d = new Date(); d.setDate(d.getDate() + (plus || 0));
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const fmtDate = d => d ? new Date(d+'T12:00:00').toLocaleDateString(locale(),{day:'2-digit',month:'short',year:'numeric'}) : '—';
 const ymLabel = ym => new Date(ym+'-01T12:00:00').toLocaleDateString(locale(),{month:'long', year:'numeric'});
 const CLS_KEY = {immobilier:'Immo', crowdfunding:'Crowd'};
@@ -3356,7 +3359,7 @@ function openValModal(id) {
     '<h2>'+esc(t('valTitle'))+'</h2>'+
     '<div class="sub">'+esc(tF('valSub',{name:a.name, last:(a.last_value==null?'—':fmt(a.last_value)), date:(a.last_val_date?fmtDate(a.last_val_date):t('valNever'))}))+'</div>'+
     '<label>'+esc(t('valValue'))+'</label><input id="fVal" type="number" step="0.01" style="width:100%" autofocus>'+
-    '<label>'+esc(t('valDate'))+'</label><input id="fValDate" type="date" value="'+new Date().toISOString().slice(0,10)+'" style="width:100%">'+
+    '<label>'+esc(t('valDate'))+'</label><input id="fValDate" type="date" value="'+isoDay()+'" style="width:100%">'+
     '<div class="modal-actions">'+
       '<button class="btn ghost" onclick="closeModal()">'+esc(t('cancel'))+'</button>'+
       '<button class="btn primary" onclick="saveVal('+id+')">'+esc(t('save'))+'</button>'+
@@ -4014,7 +4017,7 @@ function openDivModal(pid) {
       ? '<div style="max-height:200px;overflow:auto"><table><thead><tr><th>'+esc(t('divDate'))+'</th><th class="num">'+esc(t('divPerShare'))+'</th><th class="num">'+esc(t('divTotal'))+'</th><th>'+esc(t('notes'))+'</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'
       : '<div class="empty">'+esc(t('divEmpty'))+'</div>')+
     '<div class="grid2" style="margin-top:10px">'+
-      '<div><label>'+esc(t('divDate'))+'</label><input id="dDate" type="date" value="'+new Date().toISOString().slice(0,10)+'" style="width:100%"></div>'+
+      '<div><label>'+esc(t('divDate'))+'</label><input id="dDate" type="date" value="'+isoDay()+'" style="width:100%"></div>'+
       '<div><label>'+esc(t('divPerShare'))+'</label><input id="dShare" type="number" step="0.0001" min="0" style="width:100%"></div>'+
     '</div>'+
     '<label>'+esc(t('notes'))+'</label><input id="dNote" style="width:100%" placeholder="ex : dividende 2026">'+
@@ -4112,7 +4115,7 @@ function openTxModal() {
       '<div><label>'+esc(t('txAmt'))+'</label><input id="tAmt" type="number" step="0.01" min="0.01" style="width:100%"></div>'+
     '</div>'+
     '<div class="grid2">'+
-      '<div><label>'+esc(t('txDate'))+'</label><input id="tDate" type="date" value="'+new Date().toISOString().slice(0,10)+'" style="width:100%"></div>'+
+      '<div><label>'+esc(t('txDate'))+'</label><input id="tDate" type="date" value="'+isoDay()+'" style="width:100%"></div>'+
       '<div><label>'+esc(t('txNote'))+'</label><input id="tNote" style="width:100%"></div>'+
     '</div>'+
     '<div class="modal-actions">'+
@@ -6434,7 +6437,7 @@ function openRuleModal(id) {
       '</select></div>'+
       '<div id="wrapFreqInt" class="hidden"><label>'+esc(t('ruleInterval'))+'</label><input id="rInt" type="number" min="1" value="'+(r&&r.months_int?r.months_int:'1')+'" style="width:100%"></div>'+
     '</div>'+
-    '<label>'+esc(t('ruleNext'))+'</label><input id="rNext" type="date" value="'+(r?r.next_date.slice(0,10):new Date(Date.now()+30*864e5).toISOString().slice(0,10))+'" style="width:100%">'+
+    '<label>'+esc(t('ruleNext'))+'</label><input id="rNext" type="date" value="'+(r?r.next_date.slice(0,10):isoDay(30))+'" style="width:100%">'+
     '<div class="modal-actions">'+
       '<button class="btn ghost" onclick="closeModal()">'+esc(t('cancel'))+'</button>'+
       '<button class="btn primary" onclick="saveRule('+(id||'null')+')">'+esc(t('save'))+'</button>'+
@@ -6629,7 +6632,7 @@ async function doExportEnc() {
   if (p1 !== p2) return alert(t('encPwdMismatch'));
   try {
     const d = await api('/api/export/encrypted', {method:'POST', body: JSON.stringify({password: p1})});
-    saveText('patrimony-backup-'+new Date().toISOString().slice(0,10)+'.pat.b64', d.payload, 'text/plain');
+    saveText('patrimony-backup-'+isoDay()+'.pat.b64', d.payload, 'text/plain');
     closeModal();
     if (!isDesktop()) alert('✅ '+t('encOkDl'));
   } catch(e) { alert('❌ '+e.message); }
@@ -6681,14 +6684,14 @@ function saveText(filename, text, mime){
 async function exportData() {
   try {
     const d = await api('/api/export');
-    saveText('patrimony-export-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify(d, null, 2), 'application/json');
+    saveText('patrimony-export-'+isoDay()+'.json', JSON.stringify(d, null, 2), 'application/json');
   } catch(e) { alert(e.message); }
 }
 async function dlCsv(kind) {
   try {
     const r = await fetch('/api/export/csv/'+kind, {credentials:'same-origin', headers:{'Accept-Language':LANG}});
     if (!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || ('HTTP '+r.status));
-    saveText('patrimony-'+kind+'-'+new Date().toISOString().slice(0,10)+'.csv', await r.text(), 'text/csv');
+    saveText('patrimony-'+kind+'-'+isoDay()+'.csv', await r.text(), 'text/csv');
   } catch(e) { alert('❌ '+e.message); }
 }
 async function loadFx() {
@@ -8194,7 +8197,7 @@ async function loanRecompute(id) {
   const body = diff
     ? '<p>'+esc(t('loanRecNone'))+'</p>'
     : '<p>'+esc(tF('loanRecText', {
-        d: fmtDate(new Date().toISOString().slice(0, 10)),
+        d: fmtDate(isoDay()),
         t: mon(r.theoretical_remaining, l.currency),
         r: mon(r.declared_remaining, l.currency),
         g: mon(r.delta, l.currency)}))+'</p>';
@@ -8518,7 +8521,7 @@ async function estContractModal(accId, cid) {
     '</div>' +
     '<div class="grid2">' +
       '<div><label>' + esc(t('estCDep')) + '</label><input id="fCDep" type="number" min="0" step="0.01" value="' + (c ? esc(c.deposit) : '') + '" style="width:100%"></div>' +
-      '<div><label>' + esc(t('estCStart')) + '</label><input id="fCStart" type="date" value="' + (c && c.start_date ? c.start_date.slice(0, 10) : new Date().toISOString().slice(0, 10)) + '" style="width:100%"></div>' +
+      '<div><label>' + esc(t('estCStart')) + '</label><input id="fCStart" type="date" value="' + (c && c.start_date ? c.start_date.slice(0, 10) : isoDay()) + '" style="width:100%"></div>' +
     '</div>' +
     '<label>' + esc(t('estCEnd')) + '</label><input id="fCEnd" type="date" value="' + (c && c.end_date ? c.end_date.slice(0, 10) : '') + '" style="width:100%">' +
     '<label>' + esc(t('estCNotes')) + '</label><input id="fCNotes" value="' + (c ? esc(c.notes) : '') + '" style="width:100%">' +
@@ -8550,7 +8553,7 @@ async function estContractSave(accId, cid) {
 async function estCloseContract(cid) {
   const c = EST_LOC.map(p => p.contracts || []).flat().find(x => x.id === cid);
   if (!c) return;
-  const end = new Date().toISOString().slice(0, 10);
+  const end = isoDay();
   const body = {
     account_id: c.account_id, tenant: c.tenant, rent_monthly: c.rent_monthly,
     deposit: c.deposit, start_date: c.start_date, end_date: c.end_date || end,
@@ -8571,12 +8574,11 @@ async function estPayModal(accId, cid) {
   }
   const cash = (ACCOUNTS || []).filter(a => a.asset_class === 'comptes' && a.active);
   const cashOpts = cash.map(a => '<option value="' + a.id + '">' + esc(a.name) + '</option>').join('');
-  const now = new Date();
-  const month = now.toISOString().slice(0, 7);
+  const month = isoDay().slice(0, 7);
   openModal(
     '<h2>💶 ' + esc(t('estPTtl')) + ' — ' + esc(c.tenant) + ' · ' + esc(p.name) + '</h2>' +
     '<div class="grid2">' +
-      '<div><label>' + esc(t('estPDate')) + '</label><input id="fPDate" type="date" value="' + now.toISOString().slice(0, 10) + '" style="width:100%"></div>' +
+      '<div><label>' + esc(t('estPDate')) + '</label><input id="fPDate" type="date" value="' + isoDay() + '" style="width:100%"></div>' +
       '<div><label>' + esc(t('estPMonth')) + '</label><input id="fPMonth" type="month" value="' + month + '" style="width:100%"></div>' +
     '</div>' +
     '<div class="grid2">' +

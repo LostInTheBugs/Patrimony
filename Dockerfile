@@ -11,6 +11,9 @@ COPY extension ./extension
 COPY VERSION ./VERSION
 
 ENV PORT=8020
+# Jour, mois et année de l'application = heure de Paris (sinon UTC : « hier »
+# jusqu'à 1 h ou 2 h du matin). Autre fuseau : variable TZ dans le .env.
+ENV TZ=Europe/Paris
 ENV DATA_DIR=./data
 EXPOSE $PORT
 

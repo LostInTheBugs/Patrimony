@@ -2,7 +2,7 @@
 
 All notable changes to Patrimony are documented in this file.
 
-## [2026.12.051] — 2026-12-26
+## [2026.12.052] — 2026-12-26
 
 ### Added
 
@@ -31,6 +31,37 @@ All notable changes to Patrimony are documented in this file.
   and describes the restore from the app first.
 - `scripts/backup.py`: a wrong passphrase printed a Python traceback instead of
   a readable message.
+
+## [2026.12.051] — 2026-12-26
+
+### Fixed
+
+- **Midnight in Paris**: the container ran on UTC time, so until 1 am (2 am in
+  summer) the application was still on the day before. On 1 January it would
+  have stayed in the old year and refused the tax page of the new one. It now
+  runs on Paris time (`TZ`), and the default dates in the forms are local too.
+- **Stock and index history**: Yahoo dates a monthly price at midnight local
+  time. Read in UTC, every monthly price from Paris moved to the month before,
+  and January's price to December of the previous year. Index comparisons
+  correct themselves at the next refresh.
+- **Exchange rates**: refreshing prices reused the last stored ECB rate however
+  old it was. A rate older than four days is now requested again.
+- **Planned income and expenses on the 29th, 30th or 31st**: they were moved to
+  the 28th, so between the 28th and the real date they were treated as already
+  paid and missing from the forecast.
+- **Cash forecast**: the starting balance is the latest value by date. An old
+  value entered afterwards no longer becomes today's balance, and closed
+  accounts are left out.
+- **Loans**: a payment counts from its due day instead of the 1st of the month.
+  The theoretical balance, yearly costs, schedule and end date now agree with
+  the household cash-flow page.
+- **Running costs over 12 months**: the window covered 13 months, so a yearly
+  bill could be counted twice.
+
+### Changed
+
+- GitHub workflows use current actions running on Node 24 (checkout 7,
+  setup-python 7, upload-artifact 7, action-gh-release 3).
 
 ## [2026.12.050] — 2026-12-24
 

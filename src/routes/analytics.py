@@ -358,10 +358,13 @@ async def cashflow(request: Request, months: int = 12, member: str = ""):
             " WHERE r.active=1 AND a.owner=? ORDER BY r.label", (owner,),
         ).fetchall()
         bal_row = conn.execute(
-            "SELECT COALESCE(SUM(v.value), 0) FROM valuations v"
-            " WHERE v.id IN (SELECT MAX(id) FROM valuations"
-            "  WHERE account_id IN (SELECT id FROM accounts WHERE owner=? AND asset_class='comptes')"
-            "  GROUP BY account_id)", (owner,),
+            # dernière valeur PAR DATE (jamais par ordre de saisie : une valeur
+            # ancienne ajoutée après coup ne devient pas le solde du jour)
+            "SELECT COALESCE(SUM((SELECT v.value FROM valuations v"
+            "  WHERE v.account_id=a.id AND v.val_date<=?"
+            "  ORDER BY v.val_date DESC, v.id DESC LIMIT 1)), 0)"
+            " FROM accounts a WHERE a.owner=? AND a.asset_class='comptes' AND a.active=1",
+            (date.today().isoformat(), owner),
         ).fetchone()
     finally:
         conn.close()
@@ -379,7 +382,7 @@ async def cashflow(request: Request, months: int = 12, member: str = ""):
     for r in rules:
         step = _freq_months(r["freq"], r["months_int"])
         d = date.fromisoformat(r["next_date"][:10])
-        day0 = min(d.day, 28)
+        day0 = d.day
         n = 0
         while d.strftime("%Y-%m") <= end_ym and n < 400:
             ym = d.strftime("%Y-%m")

@@ -53,8 +53,8 @@ def _rule_months(next_date: str, step: int, first_ym: str, last_ym: str,
                  after: date | None = None) -> list[str]:
     """Mois (AAAA-MM) d'occurrence d'une règle entre first_ym et last_ym.
 
-    Même calendrier que /api/cashflow (jour de next_date, ramené à 28 au plus
-    puis au dernier jour du mois). `next_date` n'est jamais avancé
+    Même calendrier que /api/cashflow (jour de next_date, ramené au dernier
+    jour des mois plus courts). `next_date` n'est jamais avancé
     automatiquement : une occurrence datée au plus tard `after` (aujourd'hui)
     est déjà passée, donc déjà dans le solde des comptes, et n'est pas
     comptée une seconde fois."""
@@ -62,7 +62,7 @@ def _rule_months(next_date: str, step: int, first_ym: str, last_ym: str,
         d = date.fromisoformat((next_date or "")[:10])
     except ValueError:
         return []
-    day0 = min(d.day, 28)
+    day0 = d.day
     y, m = d.year, d.month
     out = []
     n = 0
@@ -94,11 +94,6 @@ def _members(conn, owners: list[str]) -> list[dict]:
     return [{"username": o, "display_name": names.get(o) or o} for o in owners]
 
 
-def _months_between(a: str, b: str) -> int:
-    """Nombre de mois de a à b (AAAA-MM)."""
-    return (int(b[:4]) - int(a[:4])) * 12 + int(b[5:7]) - int(a[5:7])
-
-
 def _loan_payments(ln, first_ym: str, last_ym: str, today: date) -> tuple[dict, str | None]:
     """{AAAA-MM: mensualité (devise du crédit)} pour les mois de la fenêtre, et
     le mois de la dernière échéance (None si jamais amorti).
@@ -115,19 +110,12 @@ def _loan_payments(ln, first_ym: str, last_ym: str, today: date) -> tuple[dict, 
     rem = float(ln["principal_remaining"] or 0)
     if rem <= 0 or (pay + ins) <= 0:
         return {}, None
-    cur = _ym(today.year, today.month)
-    nxt = _ym_shift(cur, 1)
-    first_pay = nxt
-    if ln["start_date"]:
-        try:
-            sd = date.fromisoformat(ln["start_date"][:10])
-            first_contract = _ym_shift(_ym(sd.year, sd.month), 1)
-            first_pay = max(first_contract, cur if today.day < sd.day else nxt)
-        except ValueError:
-            pass
-    shift = _months_between(nxt, first_pay)
+    nxt = _ym_shift(_ym(today.year, today.month), 1)
+    shift = loans.first_due_shift(ln["start_date"], today)
+    first_pay = _ym_shift(nxt, shift)
     out: dict[str, float] = {}
-    plan = loans.amortize(rem, float(ln["rate_annual"] or 0), pay, months=480) if pay > 0 else None
+    plan = loans.amortize(rem, float(ln["rate_annual"] or 0), pay, months=480,
+                          today=today) if pay > 0 else None
     if plan is None:
         ym = max(first_ym, first_pay)
         while ym <= last_ym:
