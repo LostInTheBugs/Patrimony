@@ -5,6 +5,7 @@ PUT    /api/offsite          {host, port, user, path, every, at, on, passphrase?
 POST   /api/offsite/test     empreinte du serveur, puis clé et écriture si approuvée
 POST   /api/offsite/trust    {fingerprint} : approuve le serveur
 POST   /api/offsite/run      sauvegarde immédiate
+POST   /api/offsite/fetch    {passphrase} : rapporte la dernière copie, l'ouvre avec la phrase, la contrôle
 DELETE /api/offsite          oublie la destination (les copies envoyées restent)
 
 Administrateur uniquement : la copie contient les données de tous les comptes."""
@@ -12,7 +13,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from src import config, offsite
+from src import config, localbackup, offsite
 from src.security import _audit, _need_main
 
 router = APIRouter()
@@ -92,6 +93,26 @@ async def run_offsite(request: Request):
     _, err = await _call(offsite.run, str(config.DB_PATH))
     _audit(u["username"], "Sauvegarde distante", "échec" if err else "ok")
     return err or offsite.status()
+
+
+@router.post("/api/offsite/fetch")
+async def fetch_offsite(request: Request):
+    u = _need_main(request)
+    if (r := _refused(u)) is not None:
+        return r
+    if request.headers.get("authorization") or not localbackup.available():
+        return JSONResponse({"detail": "Administrateur requis"}, status_code=403)
+    phrase = str((await _json(request)).get("passphrase") or "")
+
+    def work():
+        name, blob = offsite.fetch_latest()
+        try:
+            return localbackup.inspect(str(config.DB_PATH), localbackup.import_file(name, blob, phrase))
+        except localbackup.BackupError as e:
+            raise offsite.OffsiteError(str(e)) from e
+    res, err = await _call(work)
+    _audit(u["username"], "Sauvegarde distante : vérification", "échec" if err else "ok")
+    return err or res
 
 
 @router.delete("/api/offsite")

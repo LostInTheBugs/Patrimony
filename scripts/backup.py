@@ -62,7 +62,11 @@ def main() -> int:
             raise SystemExit("Mot de passe trop court (12 caractères minimum)")
         _write(dst, encrypt_bytes(_read(src), pw).encode("ascii"))
     else:
-        _write(dst, decrypt_bytes(_read(src).decode("ascii"), pw))
+        try:
+            plain = decrypt_bytes(_read(src).decode("ascii"), pw)
+        except ValueError as e:                    # UnicodeDecodeError compris
+            raise SystemExit(f"Échec : {e}. Rien n'a été écrit.") from None
+        _write(dst, plain)
     print(f"{cmd} terminé : {src} -> {dst}")
     return 0
 

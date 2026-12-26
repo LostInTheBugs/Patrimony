@@ -241,3 +241,42 @@ def test_backup_cli_file_round_trip():
     assert r.returncode == 0, r.stderr
     with open(dec, "rb") as f:
         assert f.read() == blob
+
+
+def test_json_restore_keeps_every_column(admin_c):
+    """Champs perdus à la restauration JSON jusqu'à 2026.12.050 : taux de change
+    fixe, surface et prix au m², revente d'un bien. Toute colonne exportée doit
+    revenir, y compris celles ajoutées plus tard."""
+    a = admin_c.post("/api/accounts", json={"name": "Colonnes", "asset_class": "immobilier"}).json()["id"]
+    conn = db_main()
+    conn.execute("UPDATE accounts SET fx_override=1.23, area_m2=65, price_m2=2800, fund_fees_pct=0.2,"
+                 " fixed_fees=12, tax_country='fr', notes='n' WHERE id=?", (a,))
+    conn.execute("INSERT INTO tco_items (owner, kind, label, account_id, purchase_price, resale_value, resale_date)"
+                 " VALUES ('admin','immo','Colonnes',?,100,28000,'2026-06-30')", (a,))
+    conn.execute("INSERT INTO valuations (account_id, val_date, value) VALUES (?,'2026-01-31',5)", (a,))
+    conn.commit()
+
+    def dump():
+        c = db_main()
+        try:
+            return {t: [tuple(r) for r in c.execute(f"SELECT * FROM {t} WHERE {w} ORDER BY id")] for t, w in (
+                ("accounts", "owner='admin'"), ("tco_items", "owner='admin'"),
+                ("valuations", "account_id IN (SELECT id FROM accounts WHERE owner='admin')"))}
+        finally:
+            c.close()
+    conn.close()
+    before = dump()
+    data = admin_c.get("/api/export").json()
+    data["accounts"][0]["colonne_inconnue"] = 1            # fichier d'une version plus récente
+    assert admin_c.post("/api/import", json=data).status_code == 200
+    assert dump() == before
+
+
+def test_backup_cli_wrong_passphrase_is_readable(tmp_path):
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    src, out = tmp_path / "x.pat.b64", tmp_path / "x.db"
+    src.write_text(encrypt_bytes(b"abc", BPWD))
+    r = subprocess.run([sys.executable, os.path.join(root, "scripts", "backup.py"), "decrypt", str(src), str(out)],
+                       capture_output=True, text=True, env={**os.environ, "PATRIMONY_BACKUP_PASS": "mauvaise"})
+    assert r.returncode != 0 and "Mot de passe invalide" in r.stderr and "Traceback" not in r.stderr
+    assert not out.exists()

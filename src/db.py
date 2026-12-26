@@ -45,7 +45,6 @@ def _admin_username() -> str:
 
 
 def init_db() -> None:
-    from src.security import _hash  # import différé : évite le cycle db↔security
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     conn = db_main()
     # v2026.09.041 — WAL (write-ahead logging), persistant dans le fichier :
@@ -53,6 +52,16 @@ def init_db() -> None:
     # une écriture ; busy_timeout : contention = attente au lieu d'erreur.
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=5000")
+    migrate(conn)
+    conn.close()
+    if SEED_DEMO:
+        _seed_demo()
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    """Schéma et migrations idempotentes sur `conn` : la base en service au
+    démarrage, ou une copie d'essai pour contrôler une sauvegarde."""
+    from src.security import _hash  # import différé : évite le cycle db↔security
     conn.executescript(
         """
         CREATE TABLE IF NOT EXISTS users (
@@ -253,9 +262,8 @@ def init_db() -> None:
     # immo v033) migrent vers la table loans puis sont neutralisés (idempotent)
     _ = loans.migrate_legacy(conn)
     conn.commit()
-    conn.close()
-    if SEED_DEMO:
-        _seed_demo()
+
+
 def _seed_demo() -> None:
     """Jeu de données de DÉMO (jamais sur la prod réelle) : un actif par classe,
     valorisations mensuelles 2021-2026 reconstruites en interpolation + bruit."""

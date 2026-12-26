@@ -3,11 +3,15 @@
 GET  /api/backups              réglages, état et liste des copies
 PUT  /api/backups              {on, at}
 POST /api/backups/run          sauvegarde immédiate
+POST /api/backups/check        {name} : restauration d'essai, contenu comparé à la base actuelle
+POST /api/backups/import       {filename, data (base64), passphrase?} : ajoute un fichier contrôlé
 POST /api/backups/restore      {name} : remplace toute la base, chacun se reconnecte
 GET  /api/backups/file/{name}  télécharge une copie
 
 Administrateur connecté par navigateur uniquement (jetons d'API refusés) : une
 copie contient les données de tous les comptes."""
+import base64
+
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
@@ -16,6 +20,7 @@ from src import config, localbackup
 from src.security import _audit, _need_main
 
 router = APIRouter()
+MAX_IMPORT = 400 * 1024 ** 2
 
 
 def _refused(request: Request, u) -> JSONResponse | None:
@@ -62,6 +67,47 @@ async def run_backup(request: Request):
         return JSONResponse({"detail": str(e)}, status_code=400)
     _audit(u["username"], "Sauvegarde de la base", name)
     return localbackup.status()
+
+
+def _check(name: str) -> dict:
+    return localbackup.inspect(str(config.DB_PATH), name)
+
+
+@router.post("/api/backups/check")
+async def check_backup(request: Request):
+    u = _need_main(request)
+    if (r := _refused(request, u)) is not None:
+        return r
+    try:
+        return await run_in_threadpool(_check, str((await _json(request)).get("name") or ""))
+    except localbackup.BackupError as e:
+        return JSONResponse({"detail": str(e)}, status_code=400)
+
+
+@router.post("/api/backups/import")
+async def import_backup(request: Request):
+    u = _need_main(request)
+    if (r := _refused(request, u)) is not None:
+        return r
+    if int(request.headers.get("content-length") or 0) > MAX_IMPORT:
+        return JSONResponse({"detail": "Fichier trop volumineux"}, status_code=413)
+    body = await _json(request)
+
+    def work():
+        try:
+            data = base64.b64decode(str(body.get("data") or ""), validate=True)
+        except ValueError as e:
+            raise localbackup.BackupError("Fichier illisible") from e
+        if not data:
+            raise localbackup.BackupError("Fichier manquant")
+        name = localbackup.import_file(str(body.get("filename") or ""), data, str(body.get("passphrase") or ""))
+        return name, _check(name)
+    try:
+        name, res = await run_in_threadpool(work)
+    except localbackup.BackupError as e:
+        return JSONResponse({"detail": str(e)}, status_code=400)
+    _audit(u["username"], "Ajout d'une sauvegarde", name)
+    return res
 
 
 @router.post("/api/backups/restore")
