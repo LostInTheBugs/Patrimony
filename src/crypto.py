@@ -1419,7 +1419,6 @@ def _history_point(conn, wallet_id: int, day: date) -> tuple[float, float] | Non
     return (r["value_usd"] or 0.0), (r["cost_usd"] or 0.0)
 
 
-FX_USD_MAX_AGE_DAYS = 4   # BCE : pas de taux le week-end ni les jours fériés
 
 
 def _ensure_fx_usd(conn, today: date | None = None) -> bool:
@@ -1432,13 +1431,8 @@ def _ensure_fx_usd(conn, today: date | None = None) -> bool:
     EUR figée, anomalie « Valeur figée »)."""
     today = today or date.today()
     cur = fx.lookup(conn, "USD", today.isoformat(), None)
-    if cur is not None and cur.get("date"):
-        try:
-            age = (today - date.fromisoformat(str(cur["date"])[:10])).days
-        except ValueError:
-            age = None
-        if age is not None and age <= FX_USD_MAX_AGE_DAYS:
-            return True
+    if cur is not None and cur.get("date") and not fx.is_stale(cur, today):
+        return True
     try:
         rates = fx.fetch_daily(UA)
         if rates:

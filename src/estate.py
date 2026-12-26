@@ -22,6 +22,7 @@ Design claude/design-locations-tco-2026.md (validé Fred 2026-09-09) :
 """
 from __future__ import annotations
 
+import calendar
 import re
 import sqlite3
 from datetime import date
@@ -275,7 +276,9 @@ def credit_paid_12m(conn: sqlite3.Connection, account_id: int) -> float:
         return 0.0
     t = date.today()
     b = paid_breakdown(conn, loan["id"], t)
-    a = paid_breakdown(conn, loan["id"], date(t.year - 1, t.month, 1))
+    # même jour un an plus tôt (29 février → 28) : exactement 12 échéances
+    a = paid_breakdown(conn, loan["id"], date(
+        t.year - 1, t.month, min(t.day, calendar.monthrange(t.year - 1, t.month)[1])))
     if b is None:
         return 0.0
     if a is None:
@@ -416,7 +419,7 @@ def item_costs(conn: sqlite3.Connection, item_row, asof: date | None = None) -> 
     total_usage = 0.0
     last12 = 0.0
     first_usage: str | None = None
-    cutoff = _ym_add(_ym(asof), -12)
+    cutoff = _ym_add(_ym(asof), -11)  # 12 mois, mois courant compris (−12 en donnait 13)
     for r in rows:
         by_cat[r["category"]] = round(by_cat.get(r["category"], 0.0) + r["amount"], 2)
         by_year[r["op_date"][:4]] = round(by_year.get(r["op_date"][:4], 0.0) + r["amount"], 2)

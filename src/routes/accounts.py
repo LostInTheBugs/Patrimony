@@ -422,8 +422,8 @@ def _fees_paid_eur(conn: sqlite3.Connection, row: sqlite3.Row) -> dict | None:
         "SELECT val_date, value FROM ("
         " SELECT val_date, value, ROW_NUMBER() OVER ("
         "   PARTITION BY substr(val_date,1,7) ORDER BY val_date DESC, id DESC) rn"
-        " FROM valuations WHERE account_id=? AND val_date <= date('now'))"
-        " WHERE rn = 1 ORDER BY val_date", (row["id"],)
+        " FROM valuations WHERE account_id=? AND val_date <= ?)"
+        " WHERE rn = 1 ORDER BY val_date", (row["id"], date.today().isoformat())
     ).fetchall()
     if not vals:
         return None

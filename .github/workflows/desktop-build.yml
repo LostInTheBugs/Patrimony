@@ -12,9 +12,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -63,7 +63,7 @@ jobs:
 
       - name: Upload debug files
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PatrimonyDesktop-debug
           path: debug/
@@ -84,7 +84,7 @@ jobs:
           Compress-Archive -Path dist\Patrimony -DestinationPath Patrimony-Windows.zip -Force
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PatrimonyDesktop-windows
           path: Patrimony-Windows.zip
@@ -94,9 +94,9 @@ jobs:
     runs-on: macos-latest      # arm64 (Apple Silicon)
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -156,7 +156,7 @@ jobs:
 
       - name: Upload debug files
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PatrimonyDesktop-macos-debug
           path: debug/
@@ -174,7 +174,7 @@ jobs:
           unzip -l "Patrimony-macOS.zip" | head -20
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PatrimonyDesktop-macos
           path: Patrimony-macOS.zip

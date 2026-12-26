@@ -81,8 +81,9 @@ def _loan_computed(row: sqlite3.Row) -> dict | None:
                 "interests_left": None, "next_year_capital": None,
                 "next_year_interests": None, "never": True}
     n = am["months_left"]
-    y = date.today().year + (date.today().month - 1 + n) // 12
-    mo = (date.today().month - 1 + n) % 12 + 1
+    today = date.today()
+    k = today.month - 1 + n + loans.first_due_shift(row["start_date"], today)
+    y, mo = today.year + k // 12, k % 12 + 1
     return {"months_left": n, "end_date": f"{y:04d}-{mo:02d}-01",
             "interests_left": am["interests_left"],
             "next_year_capital": am["next_year_capital"],
@@ -260,7 +261,7 @@ async def loan_schedule(lid: int, request: Request, months: int = 480):
     conn = db()
     try:
         row = conn.execute(
-            "SELECT id, principal_remaining, rate_annual, monthly_payment"
+            "SELECT id, principal_remaining, rate_annual, monthly_payment, start_date"
             " FROM loans WHERE id=? AND owner=?", (lid, u["username"])
         ).fetchone()
         if row is None:
@@ -268,7 +269,8 @@ async def loan_schedule(lid: int, request: Request, months: int = 480):
         if (row["principal_remaining"] or 0) <= 0:
             return {"months_left": 0, "rows": []}
         am = loans.amortize(row["principal_remaining"], row["rate_annual"] or 0,
-                            row["monthly_payment"] or 0, months)
+                            row["monthly_payment"] or 0, months,
+                            shift=loans.first_due_shift(row["start_date"], date.today()))
         if am is None:
             return JSONResponse(
                 {"detail": "Mensualité trop faible — le crédit ne s'amortit jamais"},

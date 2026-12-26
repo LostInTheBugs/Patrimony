@@ -50,6 +50,22 @@ def lookup(conn, ccy: str, d: str | None, override: float | None = None) -> dict
     return {"rate": row["rate"], "date": row["rate_date"], "source": row["source"]}
 
 
+MAX_AGE_DAYS = 4   # BCE : pas de taux le week-end ni les jours fériés
+
+
+def is_stale(rate: dict | None, today: date) -> bool:
+    """Aucun taux, ou dernier taux BCE trop ancien pour convertir la valeur du
+    jour (à redemander). Un taux manuel ou fixe n'est jamais périmé."""
+    if rate is None:
+        return True
+    if not rate.get("date") or rate.get("source") in ("manual", "fixed"):
+        return False
+    try:
+        return (today - date.fromisoformat(str(rate["date"])[:10])).days > MAX_AGE_DAYS
+    except ValueError:
+        return True
+
+
 def warn(rate: dict | None, d: str | None) -> bool:
     """⚠️ taux BCE âgé de plus de 7 jours (saisie manuelle honnête)."""
     if not rate or rate["source"] == "manual" or rate["date"] is None:
