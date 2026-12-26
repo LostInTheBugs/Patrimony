@@ -6,7 +6,7 @@ principale, comptes courants) et choisit une tolérance en points. Le moteur
 renvoie :
 
 - la répartition actuelle par classe (EUR, mêmes conventions que /api/summary :
-  dernière valorisation, taux de change du jour de la valorisation) ;
+  dernière valorisation, dernier taux de change connu) ;
 - l'écart à la cible par classe, en points et en euros (positif = surpondéré),
   avec un statut (dans la tolérance, surpondéré, sous-pondéré) ;
 - la dérive globale (Σ|écart| / 2 = part du patrimoine à déplacer pour revenir
@@ -132,8 +132,8 @@ def _accounts(conn, owners: list[str]):
 
 
 def _snapshot(conn, accs, by_acc, d_iso: str, fx_missing: list | None = None) -> dict:
-    """Valeur EUR par classe à la date d_iso (dernière valo ≤ date, taux au jour
-    de cette valorisation). Sans taux : compte exclu (listé dans fx_missing)."""
+    """Valeur EUR par classe à la date d_iso (dernière valo ≤ date, dernier
+    taux ≤ d_iso). Sans taux : compte exclu (listé dans fx_missing)."""
     out = {k: 0.0 for k in CLASS_KEYS}
     for a in accs:
         if a["open_date"] and a["open_date"][:10] > d_iso:
@@ -151,7 +151,7 @@ def _snapshot(conn, accs, by_acc, d_iso: str, fx_missing: list | None = None) ->
         ccy = a["currency"] or "EUR"
         val = last[1]
         if ccy != "EUR":
-            f = fx.lookup(conn, ccy, last[0], a["fx_override"])
+            f = fx.lookup(conn, ccy, d_iso, a["fx_override"])
             if f is None or not f.get("rate"):
                 if fx_missing is not None:
                     fx_missing.append(a["name"])
@@ -290,7 +290,7 @@ def allocation(conn, owners: list[str], cfg: dict, today: date | None = None,
                  for k in CLASS_KEYS},
         "assumptions": [
             "Parts calculées sur le patrimoine brut (hors dettes), classes exclues retirées de la base.",
-            "Valeurs : dernière valorisation de chaque compte, convertie au taux de change du jour de cette valorisation.",
+            "Valeurs : dernière valorisation de chaque compte, convertie au dernier taux de change connu.",
             "Historique calculé avec la cible actuelle : les cibles passées ne sont pas conservées.",
             "Apport : comble d'abord les classes sous-pondérées, sans aucune vente ; indicatif, pas un conseil financier.",
         ],

@@ -218,7 +218,7 @@ def fee_analysis(conn, owners: list[str], settings: dict, today: date | None = N
     accs = {a["id"]: a for a in rows}
     fx_missing: list[str] = []
 
-    # valeur actuelle (dernière valorisation ≤ aujourd'hui, taux du jour de la valo)
+    # valeur actuelle (dernière valorisation ≤ aujourd'hui, dernier taux connu)
     values: dict[int, float | None] = {}
     for a in rows:
         v = conn.execute(
@@ -227,7 +227,7 @@ def fee_analysis(conn, owners: list[str], settings: dict, today: date | None = N
         if v is None:
             values[a["id"]] = None
             continue
-        e = _eur(conn, float(v["value"] or 0), a["currency"], v["val_date"][:10], a["fx_override"])
+        e = _eur(conn, float(v["value"] or 0), a["currency"], today_iso, a["fx_override"])
         if e is None:
             fx_missing.append(a["name"])
         values[a["id"]] = e

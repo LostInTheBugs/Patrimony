@@ -13,7 +13,10 @@ Un document de fin d'année qui reprend, pour l'année demandée :
      taux actuels, frais constatés sur les 12 derniers mois, par nature et par
      compte, manque à gagner à long terme ;
   4. les objectifs (src.goals.goal_progress) : avancement, statut, versement
-     nécessaire.
+     nécessaire ;
+  5. l'origine et la fiabilité des chiffres (src.reliability) : fraîcheur par
+     classe, comptes à vérifier, écart de dettes avec le Tableau de bord,
+     chiffres estimés et leurs limites.
 
 Domaine PUR : la connexion est passée en paramètre, aucune écriture, aucun
 appel réseau. `build_report` renvoie un dict (testable) ; `render_pdf` le met
@@ -30,6 +33,7 @@ from src.fees import fee_analysis
 from src.goals import goal_progress
 from src.household import _members, household_flows
 from src.pdf import MARGIN, PAGE_H, PAGE_W, Pdf, fit, text_width, wrap
+from src.reliability import cross_check, data_health, estimates
 from src.review import _snap_native, monthly_review
 
 DRIVERS = ("deposits", "withdrawals", "expenses", "income",
@@ -53,6 +57,16 @@ FEE_CATS = {"management": "Gestion", "funds": "Supports (fonds)", "fixed": "Frai
 UNX_REASONS = {"no_start": "solde de départ non saisi",
                "no_valuation": "valeur non mise à jour",
                "non_market": "opération manquante ?"}
+ISSUES = {"no_valuation": "jamais valorisé", "future_date": "date dans le futur",
+          "stale": "valeur ancienne", "fx_missing": "taux de change manquant",
+          "fx_stale": "taux de change ancien", "auto_empty": "source automatique vide",
+          "price_stale": "cours ancien"}
+TAX_NOTICES = {
+    "FR_SCALE_PENDING": "barème français des revenus 2026 pas encore promulgué à la dernière "
+                        "vérification (23/12/2026)",
+    "FR_2027_PROVISIONAL": "taux français 2027 provisoires",
+    "LU_2027_UNCHECKED": "seuils luxembourgeois 2027 non vérifiés au journal officiel",
+    "RULESET_FALLBACK": "règles de l'année pas encore disponibles, dernières connues appliquées"}
 MIN_YEAR = 2000
 
 
@@ -243,12 +257,37 @@ def build_report(conn, owners: list[str], year: int, settings: dict,
                 "remaining", "status", "months_left", "required_month",
                 "monthly_contribution", "pace_month")})
 
+    # ------------------------------------------------- origine et fiabilité
+    health = data_health(conn, owners, today=end, asof=not partial)
+    origin: dict[str, dict] = {}
+    for a in health["accounts"]:
+        c = origin.setdefault(a["cls"], {"key": a["cls"], "value": 0.0, "auto": 0, "manual": 0,
+                                         "oldest": None, "todo": 0})
+        c["value"] += a["value_eur"] or 0.0
+        c[a["origin"]] += 1
+        c["todo"] += a["status"] != "ok"
+        if a["last_date"] and (c["oldest"] is None or a["last_date"] < c["oldest"]):
+            c["oldest"] = a["last_date"]
+    data = {
+        "score": health["score"], "counts": health["counts"],
+        "classes": [{**origin[k], "label": CLASS_META[k]["label"], "value": _r2(origin[k]["value"])}
+                    for k in CLASS_KEYS if k in origin],
+        "todo": [{"name": a["name"], "last_date": a["last_date"],
+                  "issues": [i for i in a["issues"] if i in ISSUES]}
+                 for a in health["accounts"] if a["status"] != "ok"],
+        "declared_loans": [ln["name"] for ln in months[-1]["loans"] if ln["declared_only"]]
+        if months else [],
+        # chiffres du jour : sans objet pour une année close
+        "cross": cross_check(conn, owners, today=today) if partial else None,
+        "estimates": estimates(conn, owners, settings, today=today) if partial else [],
+    }
+
     members = _members(conn, owners) if owners else []
     return {
         "year": year, "start": start.isoformat(), "end": end_iso, "partial": partial,
         "months": last_m, "generated": today.isoformat(), "version": version,
         "scope": scope, "members": [m["display_name"] for m in members],
-        "review": review, "flows": flows, "fees": fees, "goals": goals,
+        "review": review, "flows": flows, "fees": fees, "goals": goals, "data": data,
         "fx_missing": sorted(fx_missing),
     }
 
@@ -730,6 +769,64 @@ def render_pdf(rep: dict) -> bytes:
     if goals:
         f.para("Valeurs et projections indicatives, calculées à la fin de la période avec les "
                "hypothèses de chaque objectif.", size=8)
+
+    # ------------------------------------------------- 5. origine et fiabilité
+    f.h2("5. Origine et fiabilité des chiffres", 120)
+    da = rep["data"]
+    n = da["counts"]
+    if da["classes"]:
+        f.para((f"{pct(da['score'])} de la valeur vient de comptes à jour" if da["score"] is not None
+                else "Aucune valeur connue") + f" en fin de période ({n['ok']} sur {n['total']}). "
+               "Chaque compte garde sa dernière valeur connue tant qu'elle n'est pas mise à jour.")
+        rows, cc = [], []
+        for c in da["classes"]:
+            org = " + ".join(x for x in (f"{c['auto']} automatique(s)" if c["auto"] else "",
+                                         f"{c['manual']} saisi(s)" if c["manual"] else "") if x)
+            rows.append([c["label"], eur(c["value"]), org,
+                         _date_fr(c["oldest"]) if c["oldest"] else "—",
+                         str(c["todo"]) if c["todo"] else "—"])
+            cc.append([None, None, MUTED, None, WARN if c["todo"] else MUTED])
+        f.table([("Classe", 2.6, "l"), ("Valeur", 1.5, "r"), ("Comptes", 2.7, "l"),
+                 ("Valeur la plus ancienne", 2.3, "l"), ("À vérifier", 1.1, "r")], rows, colors=cc)
+    if da["todo"]:
+        more = len(da["todo"]) - 8
+        f.para("Comptes à vérifier : " + "; ".join(
+            t["name"] + " (" + ", ".join(
+                ([_date_fr(t["last_date"])] if t["last_date"] else [])
+                + [ISSUES[i] for i in t["issues"]]) + ")" for t in da["todo"][:8])
+            + (f"; et {more} autre(s)" if more > 0 else "") + ".", color=WARN)
+    if da["declared_loans"]:
+        f.para("Crédits sans échéancier calculable, comptés à leur restant dû déclaré : "
+               + ", ".join(da["declared_loans"]) + ".", size=8)
+    cr = da["cross"]
+    if cr and abs(cr["debts"]["gap"]) >= 1:
+        f.para(f"Dettes : {eur(cr['debts']['schedule'])} ici, selon l'échéancier des crédits ; "
+               f"{eur(cr['debts']['declared'])} au Tableau de bord, selon le restant dû déclaré. "
+               f"Le patrimoine net y est donc de {eur(cr['net']['dashboard'])}.")
+    est = {e["code"]: e for e in da["estimates"]}
+    f.h3("Estimations et limites", 40)
+    lim = []
+    if "cf_loss" in est:
+        e = est["cf_loss"]
+        lim.append(f"Crowdfunding : {e['count']} projet(s) en retard, comptés ici à leur valeur "
+                   f"entière. Perte probable estimée à {eur(e['amount'])}, non déduite, selon des "
+                   "taux de " + " / ".join(f"{r:g}".replace(".", ",") for r in e["rates"])
+                   + " % (moins de 6 mois, 6 à 12, 12 à 24, plus de 24 mois de retard). "
+                   + ("Ces taux de départ sont arbitraires." if e["default_rates"]
+                      else "Ces taux sont vos hypothèses."))
+    lim.append("Impôts : aucun impôt futur ou latent n'est déduit dans ce document."
+               + (" La page Fiscalité les estime, avec des règles au statut incertain : "
+                  + "; ".join(TAX_NOTICES.get(x, x) for x in est["tax"]["notices"]) + "."
+                  if est.get("tax", {}).get("notices") else ""))
+    if "property" in est:
+        lim.append("Immobilier : valeurs saisies à la main, sans expertise ni frais de vente.")
+    if "crypto_cost" in est:
+        lim.append("Crypto : le coût d'achat est reconstitué à partir des transferts et des cours "
+                   "du jour ; un échange entre jetons le remet au cours du jour.")
+    lim.append("Objectifs et manque à gagner des frais : projections à rendement constant, "
+               "pas des prévisions.")
+    for x in lim:
+        f.para("• " + x, size=8.5)
 
     # ---------------------------------------------------------------- notes
     f.h3("Notes", 30)

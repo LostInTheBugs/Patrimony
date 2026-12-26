@@ -34,7 +34,19 @@ def _login(c, user="admin", pwd="admin-test-2026"):
 def admin_c():
     c = TestClient(app.app)
     _login(c)
+    # les valeurs actuelles prennent le DERNIER taux connu : ceux laissés par un
+    # autre fichier de tests (base partagée) fausseraient les attendus d'ici
+    conn = db_main()
+    before = [tuple(r) for r in conn.execute("SELECT ccy, rate_date, rate, source FROM fx_rates")]
+    conn.execute("DELETE FROM fx_rates")
+    conn.commit()
+    conn.close()
     yield c
+    conn = db_main()
+    conn.executemany("INSERT OR REPLACE INTO fx_rates (ccy, rate_date, rate, source)"
+                     " VALUES (?,?,?,?)", before)
+    conn.commit()
+    conn.close()
 
 
 def _member(admin_c, name):
@@ -60,8 +72,8 @@ def _seed_rates(dates: dict[str, dict[str, float]], source="ecb"):
         conn.close()
 
 
-def _mk_acc(c, name, cls="comptes", currency="EUR", fx_override=None):
-    body = {"name": name, "asset_class": cls, "currency": currency}
+def _mk_acc(c, name, cls="comptes", currency="EUR", fx_override=None, **extra):
+    body = {"name": name, "asset_class": cls, "currency": currency, **extra}
     if fx_override is not None:
         body["fx_override"] = fx_override
     r = c.post("/api/accounts", json=body)
@@ -162,7 +174,7 @@ def test_fx_benchmarks_and_ecb_parser_and_refresh(admin_c, monkeypatch):
     assert n == 3 and usd["rate"] == 1.0842
     # un actif USD valorisé après refresh est converti par la BCE
     c = _member(admin_c, "fx-bench")
-    a = _mk_acc(c, "Compte USD", "comptes", currency="USD")
+    a = _mk_acc(c, "Compte USD", "comptes", currency="USD", cost_basis=100)
     c.post(f"/api/accounts/{a}/valuation", json={"value": 108.42, "val_date": "2026-09-04"})
     b = c.get("/api/benchmarks").json()
     assert b["user"]["value"] == round(108.42 / 1.0842, 2) == 100.0
@@ -195,21 +207,26 @@ def test_fx_history_backfill_month_ends_and_deep_conversion(admin_c, monkeypatch
     assert d["currencies"] == ["USD", "CHF", "GBP", "JPY", "CAD", "AUD"]
 
     # actif USD valorisé une 1re fois AVANT le plus ancien taux backfillé puis
-    # une 2e fois après : le summary (valeur la plus récente, 2020-02-20) doit
-    # convertir au 15/02 (taux <= date) → 1080/1.08 = 1000 € exacts
+    # une 2e fois après : la valeur ACTUELLE se convertit au dernier taux connu
+    # (2026.12.053), l'historique au taux de chaque fin de mois
     a = _mk_acc(c, "PEA US deep", "bourse", currency="USD")
     c.post(f"/api/accounts/{a}/valuation", json={"value": 1100.0, "val_date": "2020-01-10"})
     assert c.post(f"/api/accounts/{a}/valuation",
                   json={"value": 1080.0, "val_date": "2020-02-20"}).status_code == 200
     s = c.get("/api/summary").json()
-    assert s["fx_asof"] == "2020-02-15"
-    assert s["total_value"] == 1000.0
+    conn = db_main()
+    last = fx.lookup(conn, "USD", datetime.date.today().isoformat())
+    conn.close()
+    assert s["fx_asof"] == last["date"]
+    assert s["total_value"] == round(1080 / last["rate"], 2)
     # l'ancienne valeur (2020-01-10) convertie au 31/01 dans l'historique
     today = datetime.date.today()
     months = (today.year - 2020) * 12 + today.month
     h = c.get(f"/api/history?months={months}").json()
     jan20 = h["labels"].index("2020-01")
     assert abs(h["series"]["bourse"][jan20] - 1000.0) < 0.01  # 1100/1.10
+    assert abs(h["series"]["bourse"][jan20 + 1] - 1000.0) < 0.01  # 1080/1.08 (15/02)
+    assert h["current"] == s["total_value"]  # même chiffre sur les deux courbes
 
 
 def test_fx_account_validation_and_legacy_default(admin_c):

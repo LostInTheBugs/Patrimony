@@ -247,8 +247,7 @@ def test_scenario_multi_devise():
                     currency="CHF")
 
     # taux BCE posé comme le ferait /api/fx/refresh (1 EUR = 0,95 CHF).
-    # La conversion utilise le taux AU JOUR DE LA VALORISATION — la
-    # valorisation initiale porte la DATE D'OUVERTURE du compte.
+    # La conversion utilise le dernier taux connu.
     conn = db()
     conn.execute(
         "INSERT OR REPLACE INTO fx_rates (ccy, rate_date, rate, source)"

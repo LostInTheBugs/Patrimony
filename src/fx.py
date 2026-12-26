@@ -17,6 +17,8 @@ from xml.etree import ElementTree as ET
 
 SUPPORTED = ["EUR", "USD", "CHF", "GBP", "JPY", "CAD", "AUD"]
 
+STALE_DAYS = 10   # seuil unique : fiche d'actif, Tableau de bord et page Fiabilité
+
 FX_ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
 # Historique complet BCE (depuis 1999) : backfill des fins de mois pour les
 # conversions des historiques anciens (le fichier fait ~8 Mo, une seule passe)
@@ -66,12 +68,19 @@ def is_stale(rate: dict | None, today: date) -> bool:
         return True
 
 
+def is_open(row, d_iso: str) -> bool:
+    """Compte ouvert le jour `d_iso` (open_date passée, close_date non passée) :
+    règle unique des totaux « aujourd'hui », la même que l'historique."""
+    return not ((row["open_date"] and row["open_date"][:10] > d_iso)
+                or (row["close_date"] and row["close_date"][:10] < d_iso))
+
+
 def warn(rate: dict | None, d: str | None) -> bool:
-    """⚠️ taux BCE âgé de plus de 7 jours (saisie manuelle honnête)."""
+    """⚠️ taux BCE plus vieux que STALE_DAYS (saisie manuelle honnête)."""
     if not rate or rate["source"] == "manual" or rate["date"] is None:
         return False
     try:
-        return (date.fromisoformat(d or rate["date"]) - date.fromisoformat(rate["date"])).days > 7
+        return (date.fromisoformat(d or rate["date"]) - date.fromisoformat(rate["date"])).days > STALE_DAYS
     except ValueError:
         return False
 

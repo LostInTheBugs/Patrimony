@@ -72,12 +72,13 @@ def _inv_row(conn: sqlite3.Connection, r: sqlite3.Row,
              with_positions: bool) -> dict | None:
     """Compte converti en EUR (mêmes règles que /api/summary) + lignes."""
     lv = latest.get(r["id"])
-    if lv is None:
+    today = date.today().isoformat()
+    if lv is None or not fx.is_open(r, today):
         return None
     t = txns.get(r["id"])
     cost = t["cost"] if t else (r["cost_basis"] or 0.0)
     ccy = r["currency"] or "EUR"
-    fxr = fx.lookup(conn, ccy, lv["date"], r["fx_override"])
+    fxr = fx.lookup(conn, ccy, today, r["fx_override"])
     if fxr is None:
         fx_missing.append(r["name"])
         return None
@@ -114,7 +115,9 @@ def _inv_row(conn: sqlite3.Connection, r: sqlite3.Row,
 def _inv_totals(accounts: list[dict]) -> dict:
     value = round(sum(a["value"] for a in accounts), 2)
     cost = round(sum(a["cost"] or 0 for a in accounts), 2)
-    gain = round(value - cost, 2) if cost else None
+    # un compte sans coût connu n'entre pas dans le gain (il compterait à 100 %)
+    gains = [a["gain"] for a in accounts if a["gain"] is not None]
+    gain = round(sum(gains), 2) if gains else None
     return {
         "value": value, "cost": cost or None,
         "gain": gain,

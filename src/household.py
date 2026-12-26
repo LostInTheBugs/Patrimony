@@ -143,7 +143,7 @@ def household_flows(conn, owners: list[str], today: date | None = None,
     fx_missing: list[str] = []
 
     accounts = {r["id"]: r for r in conn.execute(
-        "SELECT id, owner, name, asset_class, currency, fx_override, active"
+        "SELECT id, owner, name, asset_class, currency, fx_override, active, open_date, close_date"
         f" FROM accounts WHERE owner IN ({ph})", owners)}
 
     def miss(name):
@@ -255,14 +255,14 @@ def household_flows(conn, owners: list[str], today: date | None = None,
     # trésorerie de départ : dernière valorisation ≤ aujourd'hui des comptes courants
     start = 0.0
     for aid, a in accounts.items():
-        if a["asset_class"] != "comptes" or not a["active"]:
+        if a["asset_class"] != "comptes" or not a["active"] or not fx.is_open(a, today_iso):
             continue
         v = conn.execute(
             "SELECT value, val_date FROM valuations WHERE account_id=? AND val_date<=?"
             " ORDER BY val_date DESC, id DESC LIMIT 1", (aid, today_iso)).fetchone()
         if v is None:
             continue
-        rate = _rate(conn, a["currency"], v["val_date"][:10], a["fx_override"])
+        rate = _rate(conn, a["currency"], today_iso, a["fx_override"])
         if rate is None:
             miss(a["name"])
             continue

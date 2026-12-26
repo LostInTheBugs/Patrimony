@@ -8,7 +8,7 @@ le scénario à la trajectoire SANS (situation actuelle prolongée).
 Point de départ (``baseline``) — mêmes sources que les autres pages :
 
 - patrimoine par classe : dernière valorisation de chaque compte actif, au
-  taux de change du jour de cette valorisation (src/allocation._snapshot) ;
+  dernier taux de change connu (src/allocation._snapshot) ;
   « financier » = toutes les classes sauf l'immobilier, « liquidités » =
   comptes courants + livrets ;
 - dettes : restant dû déclaré des crédits actifs (comme /api/summary), avec

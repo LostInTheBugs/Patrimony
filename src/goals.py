@@ -153,9 +153,10 @@ def goal_progress(conn, goal: dict, owners: list, settings: dict,
             continue
         if scope == "accounts" and r["id"] not in ids_wanted:
             continue
-        selected.append(r)
+        if fx.is_open(r, today_iso):
+            selected.append(r)
 
-    # 3. Valeur actuelle : dernière valo ≤ today, taux fx.lookup à cette date
+    # 3. Valeur actuelle : dernière valo ≤ today, dernier taux connu
     #    (comme /api/summary) ; pas de taux → compte exclu (fx_missing)
     fx_missing: list = []
     assets_eur = 0.0
@@ -175,7 +176,7 @@ def goal_progress(conn, goal: dict, owners: list, settings: dict,
                 break
         native = lv["value"] if lv else 0.0
         ccy = r["currency"] or "EUR"
-        fxr = fx.lookup(conn, ccy, lv["val_date"] if lv else None, r["fx_override"])
+        fxr = fx.lookup(conn, ccy, today_iso, r["fx_override"])
         if fxr is None:
             fx_missing.append(r["name"])
             continue

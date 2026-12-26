@@ -31,9 +31,10 @@ def _owner_clause(owners: list[str]) -> tuple[str, list]:
     return "owner IN (%s)" % ",".join("?" * len(owners)), owners
 
 
-def account_cashflows(conn, owners: list[str]) -> tuple[list[tuple[str, float]], float]:
+def account_cashflows(conn, owners: list[str]) -> tuple[list[tuple[str, float]], float, set]:
     """Flux nets par actif des propriétaires donnés : opérations si présentes,
-    sinon coût manuel à l'ouverture. Retourne (flows triés, total déposé)."""
+    sinon coût manuel à l'ouverture. Retourne (flows triés, total
+    déposé, ids des comptes dont les dépôts sont connus)."""
     wc, args = _owner_clause(owners)
     rows = conn.execute(
         f"SELECT id, open_date, created_at, cost_basis FROM accounts WHERE active=1 AND {wc}", args
@@ -55,12 +56,12 @@ def account_cashflows(conn, owners: list[str]) -> tuple[list[tuple[str, float]],
             flows.append((d, round(r["cost_basis"], 2)))
     flows.sort(key=lambda x: x[0])
     deposited = round(sum(a for _, a in flows if a > 0), 2)
-    return flows, deposited
+    return flows, deposited, set(by_acc) | {r["id"] for r in rows if r["cost_basis"]}
 
 
 def start_ym(conn, owners: list[str], today: date) -> str:
     """Premier mois du benchmark : 1er flux (ou 4 ans glissants par défaut)."""
-    flows, _ = account_cashflows(conn, owners)
+    flows, *_ = account_cashflows(conn, owners)
     if flows:
         fy = date.fromisoformat(flows[0][0])
     else:
@@ -139,17 +140,17 @@ def build(conn, owners: list[str], latest: dict[int, dict], start_ym: str,
         lv[d.strftime("%Y-%m")] = (1 + rate / 100 / 12) ** n
         n += 1
         d = date(d.year + d.month // 12, d.month % 12 + 1, 1)
-    flows, deposited = account_cashflows(conn, owners)
+    flows, deposited, known = account_cashflows(conn, owners)
     wc, args = _owner_clause(owners)
-    tot_value = 0.0
+    tot_value = 0.0            # comptes aux dépôts connus : même périmètre que les flux
     for r in conn.execute(
-        f"SELECT id, currency, fx_override FROM accounts WHERE active=1 AND {wc}", args
+        f"SELECT id, currency, fx_override, open_date, close_date FROM accounts WHERE active=1 AND {wc}", args
     ).fetchall():
         l = latest.get(r["id"])
-        if l:
+        if l and r["id"] in known and fx.is_open(r, today.isoformat()):
             ccy = r["currency"] or "EUR"
             if ccy != "EUR":
-                fxr = fx.lookup(conn, ccy, l["date"], r["fx_override"])
+                fxr = fx.lookup(conn, ccy, today.isoformat(), r["fx_override"])
                 if fxr is None:
                     continue  # actif non convertible : exclu du benchmark utilisateur
                 tot_value += l["value"] / fxr["rate"]
@@ -198,7 +199,10 @@ def build(conn, owners: list[str], latest: dict[int, dict], start_ym: str,
         days = max(1, (today - d0).days)
         ratio = tot_value / user_net - 1
         if ratio > -1:
-            user_ann = round(((1 + ratio) ** (365 / days) - 1) * 100, 2)
+            try:
+                user_ann = round(((1 + ratio) ** (365 / days) - 1) * 100, 2)
+            except OverflowError:      # premier dépôt trop récent : taux sans signification
+                pass
     user = {
         "deposited": deposited, "net": user_net, "value": round(tot_value, 2),
         "gain": round(tot_value - user_net, 2) if user_net else None,

@@ -30,7 +30,7 @@ def _loc_account_summary(conn, latest: dict | None, acc_row) -> dict:
     if p.get("area_m2") and p.get("price_m2"):
         p["estimated"] = round(p["area_m2"] * p["price_m2"], 2)
     if latest and (acc_row["currency"] or "EUR") != "EUR":
-        fxr = fx.lookup(conn, acc_row["currency"], latest["date"], None)
+        fxr = fx.lookup(conn, acc_row["currency"], date.today().isoformat(), acc_row["fx_override"])
         p["value_eur"] = round(latest["value"] / fxr["rate"], 2) if fxr else None
     else:
         p["value_eur"] = latest["value"] if latest else None

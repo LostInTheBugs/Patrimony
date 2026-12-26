@@ -64,7 +64,8 @@ def _account_payload(row: sqlite3.Row, latest: dict | None, txn: dict | None = N
     p["fx_override"] = row["fx_override"]
     p["fx"] = None
     if latest and ccy != "EUR":
-        fxr = fx.lookup(conn, ccy, latest["date"], row["fx_override"]) if conn else None
+        today = date.today().isoformat()
+        fxr = fx.lookup(conn, ccy, today, row["fx_override"]) if conn else None
         if fxr is None:
             p["fx"] = {"rate": None, "value_eur": None, "error": "rate_missing"}
         else:
@@ -73,7 +74,7 @@ def _account_payload(row: sqlite3.Row, latest: dict | None, txn: dict | None = N
                 "date": fxr["date"],
                 "source": fxr["source"],
                 "value_eur": round(latest["value"] / fxr["rate"], 2),
-                "stale": fx.warn(fxr, latest["date"]),
+                "stale": fx.warn(fxr, today),
             }
     # module Crédits (v2026.09.057) : crédit lié au bien (équité « valeur −
     # restant » + courbe dans la ligne Actifs) — le passif vit dans loans

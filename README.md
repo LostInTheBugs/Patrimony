@@ -47,7 +47,9 @@ class, multi-year history) is hosted for review:
   stale, missing and manual vs automatic accounts with their last-update
   dates, plus a "to verify" list (missing exchange rates, stale prices,
   suspicious jumps, missing acquisition cost), exposed via
-  `GET /api/reliability`
+  `GET /api/reliability`. It also explains figures that differ between pages
+  and lists the estimates with their limits; every page of amounts shows the
+  source and dates of its values
 - **Wealth goals**: target amount and date, accounts counted (debts
   optional), progress tracking, prudent/central/favourable/observed-pace
   scenarios with stated assumptions, required monthly saving and FIRE
@@ -364,8 +366,8 @@ Read this before trusting the numbers — the dashboard is deliberately simple:
   presents an old price as current.
 - **Multi-currency, converted with ECB rates.** An asset is valued in its
   own currency (e.g. `IWDA.L` trades in USD, `IWDA.DE` in EUR) and totals
-  convert to EUR at the latest **ECB reference rate up to the valuation
-  date** (a manual per-asset override wins; a stale or missing rate is
+  convert to EUR at the **latest known ECB reference rate** — the same rule
+  on every page; past months use the rate of the month end (a manual per-asset override wins; a stale or missing rate is
   flagged, never guessed). No bid/ask spreads, no intraday rates —
   conversions stay approximate.
 - **Index comparison is gross and approximate** — treat it as an order of
