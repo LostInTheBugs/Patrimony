@@ -24,7 +24,8 @@ from src.config import ALL_SETTING_DEFAULTS  # noqa: E402
 from src.db import db  # noqa: E402
 
 TODAY = date.today()
-ME = ["admin"]
+OWNER = "coherence"          # membre dédié : la base peut être partagée avec d'autres fichiers
+ME = [OWNER]
 
 
 def _months_ago(n):
@@ -38,17 +39,25 @@ def _ago(n):
 
 @pytest.fixture(scope="module")
 def c():
+    admin = TestClient(app.app)
+    assert admin.post("/api/auth/login", json={
+        "username": "admin", "password": "admin-test-2026"}).status_code == 200
+    pwd = "member-pass-2026"
+    assert admin.post("/api/family", json={
+        "username": OWNER, "password": pwd, "mode": "standard"}).status_code == 200
     c = TestClient(app.app)
     assert c.post("/api/auth/login", json={
-        "username": "admin", "password": "admin-test-2026"}).status_code == 200
+        "username": OWNER, "password": pwd}).status_code == 200
     conn = db()
+    chf_before = [tuple(r) for r in conn.execute(
+        "SELECT ccy, rate_date, rate, source FROM fx_rates WHERE ccy='CHF'")]
     # CHF : 1,00 à la valorisation (il y a 100 jours), 0,80 aujourd'hui
     conn.execute("DELETE FROM fx_rates WHERE ccy='CHF'")
     conn.executemany("INSERT INTO fx_rates (ccy, rate_date, rate) VALUES ('CHF',?,?)",
                      [(_ago(120), 1.0), (_ago(1), 0.8)])
 
     def acc(name, cls, vals, **kw):
-        cols = {"owner": "admin", "name": name, "asset_class": cls, "active": 1, **kw}
+        cols = {"owner": OWNER, "name": name, "asset_class": cls, "active": 1, **kw}
         aid = conn.execute(
             f"INSERT INTO accounts ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
             list(cols.values())).lastrowid
@@ -64,7 +73,7 @@ def c():
     acc("Appartement", "immobilier", [(_ago(5), 100000.0)], tax_country="fr")
 
     def loan(name, **kw):
-        cols = {"owner": "admin", "name": name, "active": 1, **kw}
+        cols = {"owner": OWNER, "name": name, "active": 1, **kw}
         conn.execute(
             f"INSERT INTO loans ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
             list(cols.values()))
@@ -75,7 +84,13 @@ def c():
     loan("Famille", principal_remaining=3000)
     conn.commit()
     conn.close()
-    return c
+    yield c
+    conn = db()
+    conn.execute("DELETE FROM fx_rates WHERE ccy='CHF'")
+    conn.executemany("INSERT INTO fx_rates (ccy, rate_date, rate, source) VALUES (?,?,?,?)",
+                     chf_before)
+    conn.commit()
+    conn.close()
 
 
 ASSETS = 1000 + 800 / 0.8 + 5000 + 100000      # sans le compte fermé ni la valeur future
@@ -127,7 +142,7 @@ def test_member_total_is_converted(c):
     from src.routes.family import _member_totals
     conn = db()
     try:
-        assert _member_totals(conn, "admin")["total_value"] == pytest.approx(ASSETS)
+        assert _member_totals(conn, OWNER)["total_value"] == pytest.approx(ASSETS)
     finally:
         conn.close()
 
@@ -183,12 +198,12 @@ def test_default_loss_rates_flagged(c):
     conn = db()
     try:
         conn.execute("INSERT INTO cf_platforms (owner, platform, deposited, invested_value)"
-                     " VALUES ('admin','lapremierebrique',1000,0)")
+                     " VALUES (?,'lapremierebrique',1000,0)", (OWNER,))
         conn.execute(
             "INSERT INTO cf_projects (owner, platform, name, invested, rate, status,"
             " start_date, duration_months, expected_end_date, created_at, updated_at)"
-            " VALUES ('admin','lapremierebrique','Retard',1000,10,'retard',?,12,?,?,?)",
-            (_ago(1200), _ago(800), _ago(1200), _ago(1200)))
+            " VALUES (?,'lapremierebrique','Retard',1000,10,'retard',?,12,?,?,?)",
+            (OWNER, _ago(1200), _ago(800), _ago(1200), _ago(1200)))
         conn.commit()
         st = dict(ALL_SETTING_DEFAULTS)
         e = {x["code"]: x for x in reliability.estimates(conn, ME, st)}["cf_loss"]

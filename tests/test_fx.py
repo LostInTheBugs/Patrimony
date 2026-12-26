@@ -34,7 +34,19 @@ def _login(c, user="admin", pwd="admin-test-2026"):
 def admin_c():
     c = TestClient(app.app)
     _login(c)
+    # les valeurs actuelles prennent le DERNIER taux connu : ceux laissés par un
+    # autre fichier de tests (base partagée) fausseraient les attendus d'ici
+    conn = db_main()
+    before = [tuple(r) for r in conn.execute("SELECT ccy, rate_date, rate, source FROM fx_rates")]
+    conn.execute("DELETE FROM fx_rates")
+    conn.commit()
+    conn.close()
     yield c
+    conn = db_main()
+    conn.executemany("INSERT OR REPLACE INTO fx_rates (ccy, rate_date, rate, source)"
+                     " VALUES (?,?,?,?)", before)
+    conn.commit()
+    conn.close()
 
 
 def _member(admin_c, name):
