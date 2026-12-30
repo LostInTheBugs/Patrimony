@@ -284,7 +284,7 @@ def now_iso() -> str:
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def local_date_of(ts: str | None) -> str:
+def local_date_of(ts: str | None, *, tz: datetime.tzinfo | None = None) -> str:
     """Renvoie la date LOCALE (AAAA-MM-JJ) d'un horodatage now_iso() stocké en UTC.
 
     Les dates de valorisation sont locales : comparer le préfixe UTC à la date
@@ -297,7 +297,7 @@ def local_date_of(ts: str | None) -> str:
     except ValueError:
         return ts[:10]
     if ts.endswith("Z") or len(ts) == 19:
-        dt = dt.replace(tzinfo=datetime.timezone.utc).astimezone()
+        dt = dt.replace(tzinfo=datetime.timezone.utc).astimezone(tz)
     return dt.strftime("%Y-%m-%d")
 
 

@@ -38,7 +38,12 @@ class, multi-year history) is hosted for review:
   effects, and debt movement — with comparisons against the previous month
   and the same month last year, a detailed view of the underlying
   transactions, and amounts masked in discreet mode (percentages stay
-  visible). Changes the data cannot attribute (cash accounts moving without
+  visible). The opening and closing balances use the accounts open on each
+  date. Transfers made before a closure, including on the closing day, still
+  count. Each foreign currency flow uses the rate available on its date.
+  The FX effect covers the opening balance for the whole month and each
+  flow from its date to month end. Market changes use the closing rate.
+  Changes the data cannot attribute (cash accounts moving without
   a matching operation, operations recorded without an updated value, a
   first valuation with no starting balance) are shown as an "unexplained
   change" instead of being absorbed by the market effect, with the
@@ -453,8 +458,10 @@ good copy is over a day late. Sessions are left out of the copy.
 without the passphrase (only names, dates and sizes show) and a modified copy is
 rejected; the transfer goes over SSH to a server whose fingerprint you approved.
 It does **not** protect the Patrimony machine itself: the database is plaintext
-there, and `data/offsite/` (mode 0600) holds the derived key, which opens the
+there, and `data/offsite/` holds the derived key, which opens the
 copies made with the current passphrase, and the SSH key, which can delete them.
+On POSIX systems these files are created with mode 0600. On Windows they
+inherit the folder's access permissions. Keep the data folder private.
 A backup of the whole machine contains all of this too. The passphrase itself is
 never stored: **write it down elsewhere**. If the machine is lost, nothing can be
 restored without it.

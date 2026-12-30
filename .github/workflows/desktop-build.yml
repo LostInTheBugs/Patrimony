@@ -30,6 +30,8 @@ jobs:
         shell: pwsh
         run: |
           $env:PATRIMONY_NO_WINDOW = '1'
+          $env:ADMIN_PASSWORD = [guid]::NewGuid().ToString()
+          $env:DATA_DIR = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
           $p = Start-Process -FilePath dist\Patrimony\Patrimony.exe -PassThru
           $line = ''
           for ($i = 0; $i -lt 60; $i++) {
@@ -50,6 +52,12 @@ jobs:
           $ui = (Invoke-WebRequest -Uri "$base/" -UseBasicParsing -TimeoutSec 15).Content
           if ($ui -notmatch 'navMore') { throw "UI not served from bundle" }
           Write-Host "UI check: navMore found in bundle HTML"
+          $login = @{username='admin'; password=$env:ADMIN_PASSWORD} | ConvertTo-Json
+          Invoke-RestMethod "$base/api/auth/login" -Method Post -Body $login -ContentType 'application/json' -SessionVariable patSession | Out-Null
+          $automation = Invoke-RestMethod "$base/api/automation" -WebSession $patSession
+          if ($automation.tz -ne 'Europe/Paris') { throw 'Missing Paris time zone' }
+          $backup = Invoke-RestMethod "$base/api/backups/run" -Method Post -WebSession $patSession
+          if (-not $backup.last_ok -or -not $backup.items) { throw 'Backup failed' }
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
 
       - name: Debug files (always)

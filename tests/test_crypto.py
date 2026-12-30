@@ -706,18 +706,13 @@ def test_refresh_owner_commits_integration(tmp_path, monkeypatch):
     assert n == 2
 
 
-def test_local_date_of_utc_timestamp(monkeypatch):
-    import time
-    monkeypatch.setenv("TZ", "Europe/Paris")
-    time.tzset()
-    try:
-        assert crypto.local_date_of("2026-12-20T23:30:00Z") == "2026-12-21"
-        assert crypto.local_date_of("2026-07-20T21:59:00Z") == "2026-07-20"
-        assert crypto.local_date_of("") == ""
-        assert crypto.local_date_of(None) == ""
-    finally:
-        monkeypatch.undo()
-        time.tzset()
+def test_local_date_of_utc_timestamp():
+    from zoneinfo import ZoneInfo
+    paris = ZoneInfo("Europe/Paris")
+    assert crypto.local_date_of("2026-12-20T23:30:00Z", tz=paris) == "2026-12-21"
+    assert crypto.local_date_of("2026-07-20T21:59:00Z", tz=paris) == "2026-07-20"
+    assert crypto.local_date_of("") == ""
+    assert crypto.local_date_of(None) == ""
 
 
 def test_ensure_fx_usd_refreshes_stale_rate(monkeypatch):

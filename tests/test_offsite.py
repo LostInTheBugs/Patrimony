@@ -221,7 +221,10 @@ def test_secrets_never_exposed_and_file_modes(c, srv):
     base = os.path.join(str(config.DATA_DIR), "offsite")
     assert PHRASE not in open(os.path.join(base, "config.json")).read()
     for n in ("config.json", "id_ed25519"):
-        assert os.stat(os.path.join(base, n)).st_mode & 0o077 == 0
+        path = os.path.join(base, n)
+        assert os.path.isfile(path)
+        if os.name == "posix":
+            assert os.stat(path).st_mode & 0o077 == 0
     # modifier l'heure sans retaper la phrase : clé et empreinte gardées
     r = c.put("/api/offsite", json={"at": 5}).json()
     assert r["at"] == 5 and r["ready"] and offsite.load()["key"] == cfg["key"]

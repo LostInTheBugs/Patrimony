@@ -105,8 +105,7 @@ def monthly_review(conn, owners: list[str], ym: str, today: date | None = None) 
     """Bilan mensuel : moteurs additifs de la variation du patrimoine net.
 
     `ym` = «AAAA-MM» ; `today` injectable pour les tests (défaut date.today()).
-    Filtre des comptes identique à /api/evolution (actif, open_date ≤ fin,
-    close_date absente ou ≥ fin). Montants en EUR sauf mention native
+    Chaque arrêté utilise les comptes ouverts à sa date. Montants en EUR sauf mention native
     (txs[].amount, vals[].value, devise `ccy`). Dettes : `rest0`/`rest1`/
     `effect` en EUR (convertis au taux de chaque fin de mois).
     """
@@ -173,41 +172,46 @@ def monthly_review(conn, owners: list[str], ym: str, today: date | None = None) 
             continue
         if r["open_date"] and r["open_date"][:10] > end_iso:
             continue
-        if r["close_date"] and r["close_date"][:10] < end_iso:
+        if r["close_date"] and r["close_date"][:10] < year_iso:
             continue
         ccy = r["currency"] or "EUR"
-        n0 = _snap_native(by_acc, r["id"], prev_iso)
-        n1 = _snap_native(by_acc, r["id"], end_iso)
-        ny = _snap_native(by_acc, r["id"], year_iso)
+        n0 = _snap_native(by_acc, r["id"], prev_iso) if fx.is_open(r, prev_iso) else 0.0
+        n1 = _snap_native(by_acc, r["id"], end_iso) if fx.is_open(r, end_iso) else 0.0
+        ny = _snap_native(by_acc, r["id"], year_iso) if fx.is_open(r, year_iso) else 0.0
+        rates = {}
+
+        def rate_at(day):
+            if day not in rates:
+                quote = fx.lookup(conn, ccy, day, r["fx_override"])
+                rates[day] = quote["rate"] if quote else None
+            return rates[day]
+
+        rate1 = rate_at(end_iso)
+        if not rate1:
+            fx_missing.append(r["name"])
+            continue
+        v0, v1, vy = n0 / rate_at(prev_iso), n1 / rate1, ny / rate_at(year_iso)
+        # Le capital initial subit le change du mois entier. Chaque flux signé
+        # n'y est exposé qu'entre sa date et la fin du mois.
+        fx_eff = n0 / rate1 - v0
         dep = wd = exp = inc = 0.0
         txs = []
         for t in tx_by_acc.get(r["id"], []):
+            if not fx.is_open(r, t["d"]):
+                continue
             k, a = t["kind"], t["amount"] or 0.0
+            eur = a / rate_at(t["d"])
+            fx_eff += (a / rate1 - eur) * (1 if k in ("deposit", "income") else -1)
             if k == "deposit":
-                dep += a
+                dep += eur
             elif k == "withdrawal":
-                wd += a
+                wd += eur
             elif k == "expense":
-                exp += a
+                exp += eur
             elif k == "income":
-                inc += a
+                inc += eur
             txs.append({"id": t["id"], "date": t["d"], "kind": k,
                         "amount": a, "note": t["note"] or ""})
-        if ccy == "EUR":
-            v0, v1, vy, fx_eff, rate1 = n0, n1, ny, 0.0, 1.0
-        else:
-            f0 = fx.lookup(conn, ccy, prev_iso, r["fx_override"])
-            f1 = fx.lookup(conn, ccy, end_iso, r["fx_override"])
-            if f0 is None or f1 is None:
-                fx_missing.append(r["name"])
-                continue
-            fy = fx.lookup(conn, ccy, year_iso, r["fx_override"])
-            rate0, rate1 = f0["rate"], f1["rate"]
-            v0, v1 = n0 / rate0, n1 / rate1
-            vy = ny / (fy["rate"] if fy else rate1)
-            fx_eff = n1 / rate1 - n1 / rate0  # fin revalorisée entre les deux taux
-        # flux du mois convertis en EUR au taux de fin
-        dep, wd, exp, inc = dep / rate1, wd / rate1, exp / rate1, inc / rate1
         dv = v1 - v0
         market = dv - dep + wd + exp - inc - fx_eff
         vals = [{"date": vd, "value": vv} for vd, vv in by_acc.get(r["id"], [])
@@ -217,7 +221,7 @@ def monthly_review(conn, owners: list[str], ym: str, today: date | None = None) 
         valued_in_month = any(prev_iso < vd <= end_iso for vd, _ in hist)
         reason, suspect = _classify_residual(
             r["asset_class"], market, v0, n0_known, valued_in_month,
-            bool(tx_by_acc.get(r["id"])))
+            bool(txs))
         unexplained = 0.0
         if reason:
             unexplained, market = market, 0.0

@@ -2,6 +2,17 @@
 
 All notable changes to Patrimony are documented in this file.
 
+## [2026.12.054] — 2026-12-30
+
+### Fixed
+
+- Monthly reviews now keep the opening balance and transactions of accounts
+  closed during the month. Internal transfers reconcile in the annual report.
+- Foreign currency flows use their transaction dates. A deposit at month end
+  no longer creates a fictitious market gain when exchange rates move.
+- Windows builds include Paris time zone data for backups and automation.
+  The test suite now runs on Windows and Linux.
+
 ## [2026.12.053] — 2026-12-26
 
 ### Added

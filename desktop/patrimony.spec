@@ -45,6 +45,7 @@ a = Analysis(
         (os.path.join(ROOT, 'VERSION'), '.'),       # version lue par src/app.py
     ],
     hiddenimports=[
+        'tzdata',
         # uvicorn importe ses implémentations dynamiquement
         'uvicorn.logging',
         'uvicorn.loops', 'uvicorn.loops.auto', 'uvicorn.loops.asyncio',

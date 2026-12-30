@@ -48,7 +48,8 @@ def test_backup_then_restore_whole_database(c):
     assert st["last_ok"] and not st["error"] and len(st["items"]) == 1
     name = st["items"][0]["name"]
     path = localbackup._auto_dir() / name
-    assert path.stat().st_mode & 0o077 == 0
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o077 == 0
     c.post("/api/accounts", json={"name": "Après", "asset_class": "epargne"})
     vault.VAULTS["fantome"] = {"conn": None, "sessions": set()}
     r = c.post("/api/backups/restore", json={"name": name})
